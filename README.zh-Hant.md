@@ -112,7 +112,7 @@ npx wrangler deploy
 - 日誌保留天數（預設 30，0 為永久保留）
 - 是否記錄訊息原文（預設關閉，只記錄中繼資料）
 
-「设置 → 备份」可以匯出／匯入設定（匯出檔含上游 Key 明文，請妥善保管；匯入會整體覆蓋目前的服務商與設定）。
+「設定 → 備份」可以匯出／匯入設定（匯出檔含上游 Key 明文，請妥善保管；匯入會整體覆蓋目前的服務商與設定）。
 
 ## 呼叫範例
 
@@ -160,11 +160,11 @@ curl https://ai.example.com/v1/chat/completions \
 
 #### 新增 Anthropic 服務商
 
-在管理頁「服务商 → 添加服务商」，協定類型選「Anthropic Messages」：
+在管理頁「服務商 → 新增服務商」，協定類型選「Anthropic Messages」：
 
 - Base URL：`https://api.anthropic.com`（帶不帶 `/v1` 都可以）
 - API Key：`sk-ant-...`（閘道以 `x-api-key` 傳給上游；`anthropic-version` 預設為 `2023-06-01`，呼叫方有帶就沿用呼叫方的）
-- 「从服务商拉取」會請求上游的 `/v1/models`
+- 「從服務商拉取」會請求上游的 `/v1/models`
 
 其他提供 Anthropic 相容介面的服務商也可以用這個類型新增。
 
@@ -273,7 +273,7 @@ GitHub Actions（`.github/workflows/check.yml`）會在每次 PR 和推送到 `m
 - 日誌預設保留 30 天，每天 UTC 19:00 由 Cron 清理；預設不記錄訊息原文。
 - 圖片生成 / 編輯、語音辨識 / TTS 與 chat、embeddings、messages 一樣走呼叫密鑰驗證，依模型解析服務商後原樣轉送（支援容災）；Anthropic 協定的服務商不接 embeddings 與媒體介面（容災時自動略過）。請求體預設上限 25MB，媒體逾時預設 120 秒（可用環境變數 `MAX_MEDIA_BYTES`、`MEDIA_TIMEOUT_MS` 調整）。不支援 Cloudflare Workers AI 綁定。
 - 協定互轉的限制：
-  - Anthropic → OpenAI：`cache_control`、`top_k`、伺服器端工具（web_search 等）、引用（citations）會被捨棄。`thinking` 轉成 `reasoning_content`，簽章放在 `reasoning_signature`。沒有簽章的 thinking 在送回 Anthropic 前改成普通文字。PDF 文件轉成 OpenAI `file` 片段，上游不支援時會報錯。
+  - Anthropic → OpenAI：`cache_control`、`top_k`、伺服器端工具（web_search 等）、引用（citations）會被捨棄。`thinking` 轉成 `reasoning_content`，簽章放在 `reasoning_signature`。上游 OpenAI 的 `reasoning_content` 會轉成 thinking 區塊；沒有簽章的 thinking 在送回 Anthropic 前改成普通文字，避免無簽章區塊被拒絕。PDF 文件轉成 OpenAI `file` 片段，上游不支援時會報錯。
   - OpenAI → Anthropic：未傳 `max_tokens`（或 `max_completion_tokens`）時，先用「從服務商拉取」時記下的該模型輸出上限（Anthropic 官方、OpenRouter 等會提供），沒有再預設 4096（顯式 0 會保留）；`temperature` 限制在 0–1；`n`、`logprobs`、`seed` 不轉送；`json_object` / `json_schema` 會折進 system；帶 `reasoning_signature` 的思考按 thinking 區塊送回。
   - 跨協定時命中 `stop_sequence` 會回報為一般結束（OpenAI 不區分）。
   - 工具的 JSON Schema 原樣轉送；部分 OpenAI 相容服務商對 Schema 較挑剔（如不接受 `$schema`、`format`），用 Claude Code 呼叫這類上游時可能回傳 400，錯誤原文會直接顯示。
