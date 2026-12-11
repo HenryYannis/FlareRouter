@@ -56,7 +56,7 @@ export class PrivacyManager {
               ? options.customWords.split(/[\n,，;；]+/)
               : [])
         ).map((w) => (typeof w === 'string' ? w.trim() : String(w || '').trim())).filter(Boolean)
-      )),
+      )).sort((a, b) => b.length - a.length),
     };
     // placeholder -> original
     this.secretMap = new Map();
@@ -84,12 +84,12 @@ export class PrivacyManager {
 
   maskText(text) {
     if (typeof text !== 'string' || !text) return text;
+    if (!this.options.customWords.length && !this.options.maskSecrets && !this.options.maskIp) return text;
     let res = text;
 
-    // 1. 自定义敏感词（按长度倒序匹配，避免前缀被提前切断）
+    // 1. 自定义敏感词（构造时已按长度倒序排列，避免前缀被提前切断）
     if (this.options.customWords.length) {
-      const sorted = [...this.options.customWords].sort((a, b) => b.length - a.length);
-      for (const word of sorted) {
+      for (const word of this.options.customWords) {
         if (!word) continue;
         if (res.includes(word)) {
           const ph = this.getPlaceholder('CUSTOM', word);
@@ -136,34 +136,36 @@ export class PrivacyManager {
    */
   maskPayload(payload) {
     if (!payload || typeof payload !== 'object') return { maskedBody: payload, context: this };
-    const clone = JSON.parse(JSON.stringify(payload));
+    const clone = { ...payload };
 
     // 处理 system 字段（OpenAI / Anthropic）
     if (typeof clone.system === 'string') {
       clone.system = this.maskText(clone.system);
     } else if (Array.isArray(clone.system)) {
-      for (const item of clone.system) {
-        if (item && typeof item.text === 'string') {
-          item.text = this.maskText(item.text);
-        }
-      }
+      clone.system = clone.system.map((item) =>
+        item && typeof item.text === 'string' ? { ...item, text: this.maskText(item.text) } : item
+      );
     }
 
     // 处理 messages 列表
     if (Array.isArray(clone.messages)) {
-      for (const msg of clone.messages) {
-        if (!msg || typeof msg !== 'object') continue;
+      clone.messages = clone.messages.map((msg) => {
+        if (!msg || typeof msg !== 'object') return msg;
         if (typeof msg.content === 'string') {
-          msg.content = this.maskText(msg.content);
-        } else if (Array.isArray(msg.content)) {
-          for (const part of msg.content) {
-            if (!part || typeof part !== 'object') continue;
-            if (part.type === 'text' && typeof part.text === 'string') {
-              part.text = this.maskText(part.text);
-            }
-          }
+          return { ...msg, content: this.maskText(msg.content) };
         }
-      }
+        if (Array.isArray(msg.content)) {
+          return {
+            ...msg,
+            content: msg.content.map((part) =>
+              part && part.type === 'text' && typeof part.text === 'string'
+                ? { ...part, text: this.maskText(part.text) }
+                : part
+            ),
+          };
+        }
+        return msg;
+      });
     }
 
     // 处理 prompt 字段（针对 legacy completions）
@@ -180,20 +182,23 @@ export class PrivacyManager {
     if (typeof clone.input === 'string') {
       clone.input = this.maskText(clone.input);
     } else if (Array.isArray(clone.input)) {
-      for (const item of clone.input) {
-        if (!item) continue;
-        if (typeof item === 'object') {
-          if (typeof item.content === 'string') {
-            item.content = this.maskText(item.content);
-          } else if (Array.isArray(item.content)) {
-            for (const part of item.content) {
-              if (part && part.type === 'text' && typeof part.text === 'string') {
-                part.text = this.maskText(part.text);
-              }
-            }
-          }
+      clone.input = clone.input.map((item) => {
+        if (!item || typeof item !== 'object') return item;
+        if (typeof item.content === 'string') {
+          return { ...item, content: this.maskText(item.content) };
         }
-      }
+        if (Array.isArray(item.content)) {
+          return {
+            ...item,
+            content: item.content.map((part) =>
+              part && part.type === 'text' && typeof part.text === 'string'
+                ? { ...part, text: this.maskText(part.text) }
+                : part
+            ),
+          };
+        }
+        return item;
+      });
     }
 
     return { maskedBody: clone, context: this };
@@ -421,6 +426,16 @@ export class SseTokenStreamRestorer {
 
   async feedChunk(chunkText) {
     if (!chunkText) return '';
+    if (
+      !this.pm.secretMap.size &&
+      !this.contentBuf &&
+      !this.reasoningBuf &&
+      !this.lineBuf &&
+      !chunkText.includes('{{') &&
+      chunkText.charCodeAt(chunkText.length - 1) !== 123
+    ) {
+      return chunkText;
+    }
     const raw = this.lineBuf + chunkText;
     this.lineBuf = '';
 

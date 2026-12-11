@@ -851,7 +851,11 @@ function pipeStream(res, env, ctx, { t0, tA, handler, logCommon, routerHeaders, 
           try {
             if (restorer) {
               const restored = await restorer(chunkText);
-              if (restored) await writer.write(encoder.encode(restored));
+              if (restored === chunkText) {
+                await writer.write(value);
+              } else if (restored) {
+                await writer.write(encoder.encode(restored));
+              }
             } else {
               await writer.write(value);
             }
