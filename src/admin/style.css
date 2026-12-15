@@ -452,7 +452,8 @@ tr.click:hover td { background: var(--soft); }
   gap: 3px;
 }
 #prov-table .drag-handle,
-#group-table .drag-handle {
+#group-table .drag-handle,
+#chain .drag-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -468,16 +469,20 @@ tr.click:hover td { background: var(--soft); }
   vertical-align: middle;
 }
 #prov-table .drag-handle svg,
-#group-table .drag-handle svg {
+#group-table .drag-handle svg,
+#chain .drag-handle svg {
   display: block;
   pointer-events: none;
 }
 tr.provider-row:hover .drag-handle,
-tr.group-row:hover .drag-handle { opacity: 1; }
+tr.group-row:hover .drag-handle,
+li.chain-item:hover .drag-handle { opacity: 1; }
 #prov-table .drag-handle:hover,
-#group-table .drag-handle:hover { color: var(--primary); background: rgba(var(--primary-rgb), 0.12); }
+#group-table .drag-handle:hover,
+#chain .drag-handle:hover { color: var(--primary); background: rgba(var(--primary-rgb), 0.12); }
 #prov-table .drag-handle:active,
-#group-table .drag-handle:active { cursor: grabbing; }
+#group-table .drag-handle:active,
+#chain .drag-handle:active { cursor: grabbing; }
 #prov-table .order-controls .btn.sm,
 #group-table .order-controls .btn.sm {
   width: 24px;
@@ -571,10 +576,10 @@ tr.group-row:hover .drag-handle { opacity: 1; }
   gap: 5px;
 }
 
-tr.provider-row, tr.group-row { transition: opacity 0.15s, background 0.15s; }
-tr.provider-row.is-dragging, tr.group-row.is-dragging { opacity: 0.35; background: var(--soft) !important; }
-tr.provider-row.drag-over-top td, tr.group-row.drag-over-top td { box-shadow: inset 0 2px 0 0 var(--primary) !important; }
-tr.provider-row.drag-over-bottom td, tr.group-row.drag-over-bottom td { box-shadow: inset 0 -2px 0 0 var(--primary) !important; }
+tr.provider-row, tr.group-row, li.chain-item { transition: opacity 0.15s, background 0.15s; }
+tr.provider-row.is-dragging, tr.group-row.is-dragging, li.chain-item.is-dragging { opacity: 0.35; background: var(--soft) !important; }
+tr.provider-row.drag-over-top td, tr.group-row.drag-over-top td, li.chain-item.drag-over-top { box-shadow: inset 0 2px 0 0 var(--primary) !important; }
+tr.provider-row.drag-over-bottom td, tr.group-row.drag-over-bottom td, li.chain-item.drag-over-bottom { box-shadow: inset 0 -2px 0 0 var(--primary) !important; }
 
 #log-table {
   width: 100%;

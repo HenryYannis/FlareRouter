@@ -79,6 +79,17 @@ function publicProvider(p) {
   return { ...p, hasKey: !!p.apiKey, apiKeyPreview: maskKey(p.apiKey) };
 }
 
+function sanitizeFallbackChain(cfg, chain) {
+  const providerIds = new Set((cfg.providers || []).map((p) => p.id.toLowerCase()));
+  const groupIds = new Set((cfg.groups || []).map((g) => g.id.toLowerCase()));
+  return parseModels(chain).filter((item) => {
+    const low = item.toLowerCase();
+    if (low.startsWith('group/')) return groupIds.has(low.slice(6));
+    const slash = low.indexOf('/');
+    return slash > 0 && providerIds.has(low.slice(0, slash));
+  });
+}
+
 function publicConfig(cfg) {
   return { providers: cfg.providers.map(publicProvider), groups: cfg.groups || [], settings: cfg.settings };
 }
@@ -211,7 +222,7 @@ export async function handleAdminApi(request, env, ctx, path) {
 
   if (path === '/admin/api/providers' && method === 'POST') {
     const b = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
     const input = b.provider || {};
     const id = String(input.id || '').trim();
     if (!ID_RE.test(id)) return err('服务商 ID 只能用字母、数字、下划线、点、短横线，1–40 位，且不能含「/」');
@@ -246,19 +257,22 @@ export async function handleAdminApi(request, env, ctx, path) {
 
   if (path === '/admin/api/providers/delete' && method === 'POST') {
     const { id } = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
+    const targetLow = String(id || '').toLowerCase();
     cfg.providers = cfg.providers.filter((p) => p.id !== id);
-    cfg.settings.fallbackChain = cfg.settings.fallbackChain.filter((s) => !s.startsWith(`${id}/`));
-    cfg.groups = (cfg.groups || []).map((g) => ({
-      ...g,
-      targets: (g.targets || []).filter((s) => !s.startsWith(`${id}/`)),
-    }));
+    cfg.settings.fallbackChain = sanitizeFallbackChain(cfg, cfg.settings.fallbackChain);
+    if (targetLow) {
+      cfg.groups = (cfg.groups || []).map((g) => ({
+        ...g,
+        targets: (g.targets || []).filter((s) => !s.toLowerCase().startsWith(`${targetLow}/`)),
+      }));
+    }
     return json(publicConfig(await saveConfig(env, cfg)));
   }
 
   if (path === '/admin/api/providers/toggle' && method === 'POST') {
     const { id, enabled } = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
     const p = cfg.providers.find((x) => x.id === id);
     if (!p) return err(`找不到服务商 ${id}`, 404);
     p.enabled = !!enabled;
@@ -267,7 +281,7 @@ export async function handleAdminApi(request, env, ctx, path) {
 
   if (path === '/admin/api/providers/reorder' && method === 'POST') {
     const { ids } = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
     if (!Array.isArray(ids)) return err('ids 必须是数组');
     const map = new Map(cfg.providers.map((p) => [p.id, p]));
     const next = ids.map((i) => map.get(i)).filter(Boolean);
@@ -279,7 +293,7 @@ export async function handleAdminApi(request, env, ctx, path) {
   // ---- 分组 ----
   if (path === '/admin/api/groups' && method === 'POST') {
     const b = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
     const input = b.group || {};
     const id = String(input.id || '').trim();
     if (!ID_RE.test(id)) return err('分组 ID 只能用字母、数字、下划线、点、短横线，1–40 位，且不能含「/」');
@@ -305,15 +319,15 @@ export async function handleAdminApi(request, env, ctx, path) {
 
   if (path === '/admin/api/groups/delete' && method === 'POST') {
     const { id } = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
     cfg.groups = (cfg.groups || []).filter((g) => g.id !== id);
-    cfg.settings.fallbackChain = (cfg.settings.fallbackChain || []).filter((s) => s !== `group/${id}` && s !== id);
+    cfg.settings.fallbackChain = sanitizeFallbackChain(cfg, cfg.settings.fallbackChain || []);
     return json(publicConfig(await saveConfig(env, cfg)));
   }
 
   if (path === '/admin/api/groups/toggle' && method === 'POST') {
     const { id, enabled } = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
     const g = (cfg.groups || []).find((x) => x.id === id);
     if (!g) return err(`找不到分组 ${id}`, 404);
     g.enabled = !!enabled;
@@ -322,7 +336,7 @@ export async function handleAdminApi(request, env, ctx, path) {
 
   if (path === '/admin/api/groups/reorder' && method === 'POST') {
     const { ids } = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
     if (!Array.isArray(ids)) return err('ids 必须是数组');
     const map = new Map((cfg.groups || []).map((g) => [g.id, g]));
     const next = ids.map((i) => map.get(i)).filter(Boolean);
@@ -480,12 +494,12 @@ export async function handleAdminApi(request, env, ctx, path) {
 
   if (path === '/admin/api/settings' && method === 'POST') {
     const b = await readJson(request);
-    const cfg = await getConfig(env);
+    const cfg = await getConfig(env, { fresh: true });
     const s = cfg.settings;
     if (typeof b.fallbackEnabled === 'boolean') s.fallbackEnabled = b.fallbackEnabled;
     if (typeof b.logPrompts === 'boolean') s.logPrompts = b.logPrompts;
     if (b.logRetentionDays !== undefined) s.logRetentionDays = Math.max(0, Math.min(3650, parseInt(b.logRetentionDays, 10) || 0));
-    if (b.fallbackChain !== undefined) s.fallbackChain = parseModels(b.fallbackChain);
+    if (b.fallbackChain !== undefined) s.fallbackChain = sanitizeFallbackChain(cfg, b.fallbackChain);
     if (b.privacy && typeof b.privacy === 'object') {
       s.privacy = {
         enabled: Boolean(b.privacy.enabled),

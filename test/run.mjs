@@ -1186,6 +1186,13 @@ try {
   r = await admin('/admin/api/providers/delete', { id: 'bad' });
   cfg = await j(r);
   ok(!cfg.providers.some((p) => p.id === 'bad') && !cfg.settings.fallbackChain.some((s) => s.startsWith('bad/')), '删除服务商同步清理容灾链');
+  r = await admin('/admin/api/settings', { fallbackChain: ['bad/x', 'group/no-such-group', 'off/m1', 'good/m1'] });
+  cfg = await j(r);
+  ok(
+    JSON.stringify(cfg.settings.fallbackChain) === JSON.stringify(['off/m1', 'good/m1']),
+    '保存容灾链自动剔除已删除服务商与不存在的分组',
+    JSON.stringify(cfg.settings.fallbackChain)
+  );
 
   // ---- 登录锁定 ----
   for (let i = 0; i < 10; i++) {

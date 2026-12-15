@@ -1447,29 +1447,128 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
 
   // ---- 容灾链 ----
   var chainDraft = [];
+  var reorderChainSeq = 0;
+  var reorderChainTimer = null;
+  var reorderChainRollback = null;
+
   function renderChain() {
+    clearTimeout(reorderChainTimer);
+    reorderChainTimer = null;
+    reorderChainRollback = null;
+    reorderChainSeq++;
     $('#fb-on').checked = state.cfg.settings.fallbackEnabled !== false;
     chainDraft = state.cfg.settings.fallbackChain.slice();
     drawChain();
+  }
+  function scheduleChainReorderSync() {
+    var thisSeq = ++reorderChainSeq;
+    clearTimeout(reorderChainTimer);
+    reorderChainTimer = setTimeout(async function () {
+      var rollback = reorderChainRollback;
+      reorderChainTimer = null;
+      var payloadChain = chainDraft.slice();
+      try {
+        var res = await api('/admin/api/settings', { body: { fallbackChain: payloadChain } });
+        if (thisSeq === reorderChainSeq) {
+          reorderChainRollback = null;
+          if (res && res.settings) state.cfg.settings = res.settings;
+        }
+      } catch (err) {
+        if (thisSeq === reorderChainSeq && rollback) {
+          reorderChainRollback = null;
+          chainDraft = rollback;
+          drawChain();
+          await showAlert({ message: err.message });
+        }
+      }
+    }, 400);
   }
   function drawChain() {
     var valid = state.cfg.models || modelsFrom(state.cfg.providers);
     $('#chain').innerHTML = chainDraft.length ? chainDraft.map(function (m, i) {
       var ok = valid.indexOf(m) >= 0;
-      return '<li><span class="muted mono" style="width:24px">' + (i + 1) + '</span><span class="mono grow">' + esc(m) + '</span>' +
+      return '<li class="chain-item" draggable="true" data-drag-idx="' + i + '">' +
+        '<span class="drag-handle" title="' + esc(t('providers.dragOrder')) + '" aria-label="' + esc(t('providers.dragOrder')) + '">' +
+          '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
+        '</span>' +
+        '<span class="muted mono" style="width:24px">' + (i + 1) + '</span><span class="mono grow">' + esc(m) + '</span>' +
         (ok ? '' : '<span class="tag warn">' + t('fallback.chainInvalid') + '</span>') +
         '<button class="btn sm" data-cu="' + i + '"' + (i ? '' : ' disabled') + '>↑</button>' +
         '<button class="btn sm" data-cd="' + i + '"' + (i < chainDraft.length - 1 ? '' : ' disabled') + '>↓</button>' +
         '<button class="btn sm danger" data-cx="' + i + '">' + t('fallback.remove') + '</button></li>';
     }).join('') : '<li class="muted small">' + t('fallback.chainEmpty', { models: esc(state.cfg.providers.filter(function (p) { return p.enabled && p.models.length; }).map(function (p) { return p.id + '/' + p.models[0]; }).join(' → ') || t('fallback.chainNone')) }) + '</li>';
   }
+  var draggedChainIdx = null;
+  function clearChainDragOverClasses() {
+    $$('#chain li.chain-item').forEach(function (r) {
+      r.classList.remove('drag-over-top', 'drag-over-bottom', 'is-dragging');
+    });
+  }
+  function reorderChain(fromIdx, toIdx, insertAfter) {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= chainDraft.length || toIdx >= chainDraft.length) return;
+    var finalIdx = fromIdx < toIdx ? (insertAfter ? toIdx : toIdx - 1) : (insertAfter ? toIdx + 1 : toIdx);
+    if (finalIdx === fromIdx) return;
+    if (!reorderChainRollback) reorderChainRollback = chainDraft.slice();
+    var item = chainDraft.splice(fromIdx, 1)[0];
+    chainDraft.splice(finalIdx, 0, item);
+    drawChain();
+    scheduleChainReorderSync();
+  }
+  var chainList = $('#chain');
+  chainList.addEventListener('dragstart', function (e) {
+    if (e.target.closest('button, input, label, a')) return e.preventDefault();
+    var row = e.target.closest('li.chain-item');
+    if (!row) return;
+    draggedChainIdx = +row.dataset.dragIdx;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(draggedChainIdx));
+    setTimeout(function () { if (row) row.classList.add('is-dragging'); }, 0);
+  });
+  chainList.addEventListener('dragover', function (e) {
+    if (draggedChainIdx === null) return;
+    var targetRow = e.target.closest('li.chain-item');
+    if (!targetRow) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    var targetIdx = +targetRow.dataset.dragIdx;
+    if (targetIdx === draggedChainIdx) {
+      clearChainDragOverClasses();
+      targetRow.classList.add('is-dragging');
+      return;
+    }
+    var rect = targetRow.getBoundingClientRect();
+    var isBelow = e.clientY >= (rect.top + rect.height / 2);
+    $$('#chain li.chain-item').forEach(function (r) { if (r !== targetRow) r.classList.remove('drag-over-top', 'drag-over-bottom'); });
+    targetRow.classList.toggle('drag-over-top', !isBelow);
+    targetRow.classList.toggle('drag-over-bottom', isBelow);
+  });
+  chainList.addEventListener('dragleave', function (e) {
+    if (!e.relatedTarget || !chainList.contains(e.relatedTarget)) {
+      $$('#chain li.chain-item').forEach(function (r) { r.classList.remove('drag-over-top', 'drag-over-bottom'); });
+    }
+  });
+  chainList.addEventListener('drop', function (e) {
+    if (draggedChainIdx === null) return;
+    e.preventDefault();
+    var targetRow = e.target.closest('li.chain-item');
+    var fromIdx = draggedChainIdx;
+    draggedChainIdx = null;
+    clearChainDragOverClasses();
+    if (!targetRow) return;
+    var toIdx = +targetRow.dataset.dragIdx;
+    if (fromIdx === toIdx) return;
+    var rect = targetRow.getBoundingClientRect();
+    reorderChain(fromIdx, toIdx, e.clientY >= (rect.top + rect.height / 2));
+  });
+  chainList.addEventListener('dragend', function () {
+    draggedChainIdx = null;
+    clearChainDragOverClasses();
+  });
   $('#chain').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    var i, temp;
-    if (b.dataset.cu) { i = +b.dataset.cu; temp = chainDraft[i - 1]; chainDraft[i - 1] = chainDraft[i]; chainDraft[i] = temp; }
-    if (b.dataset.cd) { i = +b.dataset.cd; temp = chainDraft[i + 1]; chainDraft[i + 1] = chainDraft[i]; chainDraft[i] = temp; }
-    if (b.dataset.cx) chainDraft.splice(+b.dataset.cx, 1);
-    drawChain();
+    if (b.dataset.cu) { reorderChain(+b.dataset.cu, +b.dataset.cu - 1, false); return; }
+    if (b.dataset.cd) { reorderChain(+b.dataset.cd, +b.dataset.cd + 1, true); return; }
+    if (b.dataset.cx) { chainDraft.splice(+b.dataset.cx, 1); drawChain(); }
   });
   $('#chain-add-btn').addEventListener('click', function () {
     var v = $('#chain-add').value; if (v && chainDraft.indexOf(v) < 0) { chainDraft.push(v); drawChain(); }
@@ -1477,6 +1576,10 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
   $('#chain-save').addEventListener('click', async function () {
     var saveBtn = $('#chain-save');
     if (saveBtn.disabled) return;
+    clearTimeout(reorderChainTimer);
+    reorderChainTimer = null;
+    reorderChainRollback = null;
+    reorderChainSeq++;
     saveBtn.disabled = true;
     saveBtn.textContent = t('common.saving');
     try { setCfg(await api('/admin/api/settings', { body: { fallbackEnabled: $('#fb-on').checked, fallbackChain: chainDraft } })); toast(t('fallback.saved')); }
@@ -1487,7 +1590,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
   // ---- 批量选择模型加入容灾链 ----
   var pickerSelected = new Set();
   function openChainPicker() {
-    pickerSelected = new Set(chainDraft);
+    var valid = state.cfg.models || modelsFrom(state.cfg.providers, state.cfg.groups);
+    pickerSelected = new Set(chainDraft.filter(function (k) { return valid.indexOf(k) >= 0 && k !== 'FlareRouter/auto'; }));
     $('#chain-picker-q').value = '';
     renderChainPickerGroups();
     $('#dlg-chain-picker').showModal();
