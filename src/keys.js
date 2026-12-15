@@ -38,7 +38,7 @@ export async function verifyApiKey(env, ctx, token) {
 
 export async function listKeys(env) {
   const { results } = await env.DB.prepare(
-    'SELECT id, name, preview, raw_key, created_at, last_used_at, revoked, quota_limit, quota_used, model_policy, model_patterns FROM api_keys ORDER BY created_at DESC'
+    'SELECT id, name, preview, raw_key, created_at, last_used_at, revoked, quota_limit, quota_used, model_policy, model_patterns FROM api_keys ORDER BY sort_order ASC, created_at DESC'
   ).all();
   return results || [];
 }
@@ -50,11 +50,33 @@ export async function createKey(env, name) {
   const preview = `${key.slice(0, 9)}…${key.slice(-4)}`;
   const now = Date.now();
   const nameVal = String(name || '未命名').slice(0, 60);
+  const row = await env.DB.prepare('SELECT MIN(sort_order) AS min_order FROM api_keys').first();
+  const sortOrder = row && row.min_order != null ? Number(row.min_order) - 1 : 0;
   await env.DB.prepare(
-    'INSERT INTO api_keys (id, name, key_hash, preview, raw_key, created_at, revoked) VALUES (?, ?, ?, ?, ?, ?, 0)'
-  ).bind(id, nameVal, hash, preview, key, now).run();
+    'INSERT INTO api_keys (id, name, key_hash, preview, raw_key, created_at, revoked, sort_order) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+  ).bind(id, nameVal, hash, preview, key, now, sortOrder).run();
   authCache.clear();
   return { id, name: nameVal, key, raw_key: key, preview, created_at: now };
+}
+
+export async function reorderKeys(env, ids) {
+  if (!Array.isArray(ids)) throw new Error('ids 必须是数组');
+  const existing = await listKeys(env);
+  const existingIds = existing.map((k) => k.id);
+  const idSet = new Set(existingIds);
+  const next = [];
+  for (const id of ids) {
+    if (idSet.has(id) && !next.includes(id)) next.push(id);
+  }
+  for (const id of existingIds) {
+    if (!next.includes(id)) next.push(id);
+  }
+  if (next.length) {
+    await env.DB.batch(
+      next.map((id, idx) => env.DB.prepare('UPDATE api_keys SET sort_order = ? WHERE id = ?').bind(idx, id))
+    );
+  }
+  return listKeys(env);
 }
 
 export async function renameKey(env, id, name) {

@@ -464,6 +464,135 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
     return out;
   }
 
+  function orderControlsHtml(idx, total, upAttr, downAttr, dragTitle) {
+    var title = esc(dragTitle || t('providers.dragOrder'));
+    return '<div class="order-controls">' +
+      '<span class="drag-handle" title="' + title + '" aria-label="' + title + '">' +
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
+      '</span>' +
+      '<button type="button" class="btn sm icon-btn" ' + upAttr + '="' + idx + '"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
+      '<button type="button" class="btn sm icon-btn" ' + downAttr + '="' + idx + '"' + (idx >= total - 1 ? ' disabled' : '') + '>↓</button>' +
+    '</div>';
+  }
+
+  function createReorderController(opts) {
+    var container = opts.container;
+    var itemSelector = opts.itemSelector || '.drag-item';
+    var seq = 0;
+    var timer = null;
+    var rollback = null;
+    var draggedIdx = null;
+
+    function clearDragClasses() {
+      container.querySelectorAll(itemSelector).forEach(function (r) {
+        r.classList.remove('drag-over-top', 'drag-over-bottom', 'is-dragging');
+      });
+    }
+
+    function cancel() {
+      clearTimeout(timer);
+      timer = null;
+      rollback = null;
+      return ++seq;
+    }
+
+    function isCurrent(s) { return s === seq; }
+
+    function scheduleSync() {
+      var thisSeq = ++seq;
+      clearTimeout(timer);
+      timer = setTimeout(async function () {
+        var snap = rollback;
+        timer = null;
+        try {
+          var res = await opts.sync(opts.getList());
+          if (thisSeq === seq) {
+            rollback = null;
+            if (opts.onSynced) opts.onSynced(res);
+          }
+        } catch (err) {
+          if (thisSeq === seq && snap) {
+            rollback = null;
+            opts.applyList(snap);
+            await showAlert({ message: err.message });
+          }
+        }
+      }, 400);
+    }
+
+    function move(fromIdx, toIdx, insertAfter) {
+      var list = opts.getList();
+      if (!list || fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= list.length || toIdx >= list.length) return;
+      var finalIdx = fromIdx < toIdx ? (insertAfter ? toIdx : toIdx - 1) : (insertAfter ? toIdx + 1 : toIdx);
+      if (finalIdx === fromIdx) return;
+      if (!rollback) rollback = list.slice();
+      var next = list.slice();
+      var item = next.splice(fromIdx, 1)[0];
+      next.splice(finalIdx, 0, item);
+      opts.applyList(next);
+      scheduleSync();
+    }
+
+    container.addEventListener('dragstart', function (e) {
+      if (e.target.closest('button, input, label, a')) return e.preventDefault();
+      var row = e.target.closest(itemSelector);
+      if (!row) return;
+      draggedIdx = +row.dataset.dragIdx;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(draggedIdx));
+      setTimeout(function () { if (row) row.classList.add('is-dragging'); }, 0);
+    });
+
+    container.addEventListener('dragover', function (e) {
+      if (draggedIdx === null) return;
+      var targetRow = e.target.closest(itemSelector);
+      if (!targetRow) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      var targetIdx = +targetRow.dataset.dragIdx;
+      if (targetIdx === draggedIdx) {
+        clearDragClasses();
+        targetRow.classList.add('is-dragging');
+        return;
+      }
+      var rect = targetRow.getBoundingClientRect();
+      var isBelow = e.clientY >= (rect.top + rect.height / 2);
+      container.querySelectorAll(itemSelector).forEach(function (r) {
+        if (r !== targetRow) r.classList.remove('drag-over-top', 'drag-over-bottom');
+      });
+      targetRow.classList.toggle('drag-over-top', !isBelow);
+      targetRow.classList.toggle('drag-over-bottom', isBelow);
+    });
+
+    container.addEventListener('dragleave', function (e) {
+      if (!e.relatedTarget || !container.contains(e.relatedTarget)) {
+        container.querySelectorAll(itemSelector).forEach(function (r) {
+          r.classList.remove('drag-over-top', 'drag-over-bottom');
+        });
+      }
+    });
+
+    container.addEventListener('drop', function (e) {
+      if (draggedIdx === null) return;
+      e.preventDefault();
+      var targetRow = e.target.closest(itemSelector);
+      var fromIdx = draggedIdx;
+      draggedIdx = null;
+      clearDragClasses();
+      if (!targetRow) return;
+      var toIdx = +targetRow.dataset.dragIdx;
+      var rect = targetRow.getBoundingClientRect();
+      move(fromIdx, toIdx, e.clientY >= (rect.top + rect.height / 2));
+    });
+
+    container.addEventListener('dragend', function () {
+      draggedIdx = null;
+      clearDragClasses();
+    });
+
+    return { move: move, cancel: cancel, isCurrent: isCurrent };
+  }
+
   function renderProviders() {
     var ps = state.cfg.providers;
     var h = '<tr>' +
@@ -477,16 +606,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
       '</tr>';
     if (!ps.length) h += '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px 8px">' + t('providers.empty') + '</td></tr>';
     ps.forEach(function (p, i) {
-      h += '<tr class="provider-row" draggable="true" data-drag-idx="' + i + '">' +
-        '<td class="col-order">' +
-          '<div class="order-controls">' +
-            '<span class="drag-handle" title="' + esc(t('providers.dragOrder')) + '" aria-label="' + esc(t('providers.dragOrder')) + '">' +
-              '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
-            '</span>' +
-            '<button class="btn sm icon-btn" data-up="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
-            '<button class="btn sm icon-btn" data-down="' + i + '"' + (i === ps.length - 1 ? ' disabled' : '') + '>↓</button>' +
-          '</div>' +
-        '</td>' +
+      h += '<tr class="drag-item" draggable="true" data-drag-idx="' + i + '">' +
+        '<td class="col-order">' + orderControlsHtml(i, ps.length, 'data-up', 'data-down', t('providers.dragOrder')) + '</td>' +
         '<td class="col-prov-name">' +
           '<div class="prov-name">' + esc(p.name) + '</div>' +
           '<div class="muted mono small prov-id">' + esc(p.id) + '</div>' +
@@ -519,130 +640,34 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
     });
     $('#prov-table').innerHTML = h;
   }
-  var reorderSeq = 0;
-  var reorderTimer = null;
-  var reorderRollback = null;
 
-  function scheduleReorderSync() {
-    if (!reorderRollback) reorderRollback = state.cfg.providers.slice();
-    var thisSeq = ++reorderSeq;
-    clearTimeout(reorderTimer);
-    reorderTimer = setTimeout(async function () {
-      var rollback = reorderRollback;
-      reorderTimer = null;
-      var ids = state.cfg.providers.map(function (p) { return p.id; });
-      try {
-        var res = await api('/admin/api/providers/reorder', { body: { ids: ids } });
-        // 静默同步：成功时无需销毁重绘表格，杜绝二次跳动！
-        if (thisSeq === reorderSeq) {
-          reorderRollback = null;
-          if (res) {
-            state.cfg.settings = res.settings;
-            state.cfg.models = modelsFrom(res.providers);
-            renderModelSelects();
-          }
-        }
-      } catch (err) {
-        // 只有当前版本报错时才回滚并重新渲染恢复
-        if (thisSeq === reorderSeq && rollback) {
-          reorderRollback = null;
-          state.cfg.providers = rollback;
-          state.cfg.models = modelsFrom(rollback);
-          renderProviders();
-          renderModelSelects();
-          await showAlert({ message: err.message });
-        }
-      }
-    }, 400);
-  }
-
-  var draggedProvIdx = null;
-
-  function clearDragOverClasses() {
-    $$('#prov-table tr.provider-row').forEach(function (r) {
-      r.classList.remove('drag-over-top', 'drag-over-bottom', 'is-dragging');
-    });
-  }
-
-  function reorderProvider(fromIdx, toIdx, insertAfter) {
-    if (fromIdx === toIdx) return;
-    var targetId = state.cfg.providers[toIdx].id;
-    var item = state.cfg.providers.splice(fromIdx, 1)[0];
-    var newToIdx = state.cfg.providers.findIndex(function (p) { return p.id === targetId; });
-    var finalIdx = insertAfter ? newToIdx + 1 : newToIdx;
-    state.cfg.providers.splice(finalIdx, 0, item);
-    state.cfg.models = modelsFrom(state.cfg.providers);
-    renderProviders();
-    renderModelSelects();
-    scheduleReorderSync();
-  }
-
-  var provTable = $('#prov-table');
-  provTable.addEventListener('dragstart', function (e) {
-    if (e.target.closest('button, input, label, a')) return e.preventDefault();
-    var row = e.target.closest('tr.provider-row');
-    if (!row) return;
-    draggedProvIdx = +row.dataset.dragIdx;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(draggedProvIdx));
-    setTimeout(function () { if (row) row.classList.add('is-dragging'); }, 0);
-  });
-  provTable.addEventListener('dragover', function (e) {
-    if (draggedProvIdx === null) return;
-    var targetRow = e.target.closest('tr.provider-row');
-    if (!targetRow) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    var targetIdx = +targetRow.dataset.dragIdx;
-    if (targetIdx === draggedProvIdx) { clearDragOverClasses(); targetRow.classList.add('is-dragging'); return; }
-    var rect = targetRow.getBoundingClientRect();
-    var isBelow = e.clientY >= (rect.top + rect.height / 2);
-    $$('#prov-table tr.provider-row').forEach(function (r) { if (r !== targetRow) r.classList.remove('drag-over-top', 'drag-over-bottom'); });
-    targetRow.classList.toggle('drag-over-top', !isBelow);
-    targetRow.classList.toggle('drag-over-bottom', isBelow);
-  });
-  provTable.addEventListener('dragleave', function (e) {
-    if (!e.relatedTarget || !provTable.contains(e.relatedTarget)) {
-      clearDragOverClasses();
-      if (draggedProvIdx !== null) {
-        var dr = $('#prov-table tr.provider-row[data-drag-idx="' + draggedProvIdx + '"]');
-        if (dr) dr.classList.add('is-dragging');
-      }
+  var provReorder = createReorderController({
+    container: $('#prov-table'),
+    getList: function () { return state.cfg.providers; },
+    applyList: function (next) {
+      state.cfg.providers = next;
+      state.cfg.models = modelsFrom(next);
+      renderProviders();
+      renderModelSelects();
+    },
+    sync: function (next) {
+      return api('/admin/api/providers/reorder', { body: { ids: next.map(function (p) { return p.id; }) } });
+    },
+    onSynced: function (res) {
+      if (res) state.cfg.settings = res.settings;
     }
   });
-  provTable.addEventListener('drop', function (e) {
-    if (draggedProvIdx === null) return;
-    e.preventDefault();
-    var targetRow = e.target.closest('tr.provider-row');
-    var fromIdx = draggedProvIdx;
-    draggedProvIdx = null;
-    clearDragOverClasses();
-    if (!targetRow) return;
-    var toIdx = +targetRow.dataset.dragIdx;
-    if (fromIdx === toIdx) return;
-    var rect = targetRow.getBoundingClientRect();
-    reorderProvider(fromIdx, toIdx, e.clientY >= (rect.top + rect.height / 2));
-  });
-  provTable.addEventListener('dragend', function () { draggedProvIdx = null; clearDragOverClasses(); });
 
   $('#prov-table').addEventListener('click', async function (e) {
     var b = e.target.closest('button'); if (!b) return;
     try {
-      if (b.dataset.up || b.dataset.down) {
-        var i = +(b.dataset.up || b.dataset.down), j = b.dataset.up ? i - 1 : i + 1;
-        if (j < 0 || j >= state.cfg.providers.length) return;
-        var temp = state.cfg.providers[i];
-        state.cfg.providers[i] = state.cfg.providers[j];
-        state.cfg.providers[j] = temp;
-        state.cfg.models = modelsFrom(state.cfg.providers);
-        renderProviders();
-        renderModelSelects();
-        scheduleReorderSync();
-      } else if (b.dataset.edit) openProv(state.cfg.providers[+b.dataset.edit]);
+      if (b.dataset.up != null) { var u = +b.dataset.up; provReorder.move(u, u - 1, false); }
+      else if (b.dataset.down != null) { var d = +b.dataset.down; provReorder.move(d, d + 1, true); }
+      else if (b.dataset.edit) openProv(state.cfg.providers[+b.dataset.edit]);
       else if (b.dataset.del) {
         var delId = b.dataset.del;
         if (!(await showConfirm({ message: t('providers.delConfirm', { name: delId }), danger: true }))) return;
-        if (reorderTimer) { clearTimeout(reorderTimer); reorderRollback = null; }
+        provReorder.cancel();
         var prevProviders = state.cfg.providers.slice();
         state.cfg.providers = state.cfg.providers.filter(function (p) { return p.id !== delId; });
         state.cfg.models = modelsFrom(state.cfg.providers);
@@ -1052,16 +1077,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
       }).join('');
       var noteHtml = g.note ? '<div class="muted small group-note">' + esc(g.note) + '</div>' : '';
 
-      return '<tr class="group-row" draggable="true" data-drag-idx="' + idx + '" data-group-id="' + esc(g.id) + '">' +
-        '<td class="col-order">' +
-          '<div class="order-controls">' +
-            '<span class="drag-handle" title="' + esc(t('groups.dragOrder')) + '" aria-label="' + esc(t('groups.dragOrder')) + '">' +
-              '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
-            '</span>' +
-            '<button class="btn sm icon-btn" data-group-up="' + idx + '"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
-            '<button class="btn sm icon-btn" data-group-down="' + idx + '"' + (idx === gs.length - 1 ? ' disabled' : '') + '>↓</button>' +
-          '</div>' +
-        '</td>' +
+      return '<tr class="drag-item" draggable="true" data-drag-idx="' + idx + '" data-group-id="' + esc(g.id) + '">' +
+        '<td class="col-order">' + orderControlsHtml(idx, gs.length, 'data-group-up', 'data-group-down', t('groups.dragOrder')) + '</td>' +
         '<td class="col-group-name">' +
           '<div class="group-name fw-ui">' + esc(g.name || g.id) + '</div>' +
           '<div class="muted small mono">group/' + esc(g.id) + '</div>' +
@@ -1085,54 +1102,22 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
     table.innerHTML = h + rows;
   }
 
-  var reorderGroupSeq = 0;
-  var reorderGroupTimer = null;
-  var reorderGroupRollback = null;
-
-  function scheduleGroupReorderSync() {
-    if (!reorderGroupRollback) reorderGroupRollback = (state.cfg.groups || []).slice();
-    var thisSeq = ++reorderGroupSeq;
-    clearTimeout(reorderGroupTimer);
-    reorderGroupTimer = setTimeout(async function () {
-      var rollback = reorderGroupRollback;
-      reorderGroupTimer = null;
-      var ids = (state.cfg.groups || []).map(function (g) { return g.id; });
-      try {
-        var res = await api('/admin/api/groups/reorder', { body: { ids: ids } });
-        if (thisSeq === reorderGroupSeq) {
-          reorderGroupRollback = null;
-          if (res) {
-            state.cfg.groups = res.groups || [];
-            state.cfg.models = modelsFrom(state.cfg.providers, state.cfg.groups);
-            renderModelSelects();
-          }
-        }
-      } catch (err) {
-        if (thisSeq === reorderGroupSeq && rollback) {
-          reorderGroupRollback = null;
-          state.cfg.groups = rollback;
-          state.cfg.models = modelsFrom(state.cfg.providers, rollback);
-          renderGroups();
-          renderModelSelects();
-          await showAlert({ message: err.message });
-        }
-      }
-    }, 400);
-  }
-
-  function reorderGroup(fromIdx, toIdx, insertAfter) {
-    if (fromIdx === toIdx) return;
-    var gs = state.cfg.groups || [];
-    var targetId = gs[toIdx].id;
-    var item = gs.splice(fromIdx, 1)[0];
-    var newToIdx = gs.findIndex(function (g) { return g.id === targetId; });
-    var finalIdx = insertAfter ? newToIdx + 1 : newToIdx;
-    gs.splice(finalIdx, 0, item);
-    state.cfg.models = modelsFrom(state.cfg.providers, gs);
-    renderGroups();
-    renderModelSelects();
-    scheduleGroupReorderSync();
-  }
+  var groupReorder = createReorderController({
+    container: $('#group-table'),
+    getList: function () { return state.cfg.groups || []; },
+    applyList: function (next) {
+      state.cfg.groups = next;
+      state.cfg.models = modelsFrom(state.cfg.providers, next);
+      renderGroups();
+      renderModelSelects();
+    },
+    sync: function (next) {
+      return api('/admin/api/groups/reorder', { body: { ids: next.map(function (g) { return g.id; }) } });
+    },
+    onSynced: function (res) {
+      if (res) state.cfg.groups = res.groups || [];
+    }
+  });
 
   function renderGroupTargetsList() {
     var list = $('#g-targets-list');
@@ -1323,16 +1308,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
 
     var b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.groupUp != null) {
-      var u = +b.dataset.groupUp;
-      if (u > 0) reorderGroup(u, u - 1, false);
-      return;
-    }
-    if (b.dataset.groupDown != null) {
-      var d = +b.dataset.groupDown;
-      if (d < (state.cfg.groups || []).length - 1) reorderGroup(d, d + 1, true);
-      return;
-    }
+    if (b.dataset.groupUp != null) { var u = +b.dataset.groupUp; groupReorder.move(u, u - 1, false); return; }
+    if (b.dataset.groupDown != null) { var d = +b.dataset.groupDown; groupReorder.move(d, d + 1, true); return; }
     if (b.dataset.groupEdit != null) {
       var idx = +b.dataset.groupEdit;
       var g = (state.cfg.groups || [])[idx];
@@ -1342,6 +1319,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
       var delId = b.dataset.groupDel;
       var gDel = (state.cfg.groups || []).find(function (x) { return x.id === delId; });
       if (!(await showConfirm({ message: t('groups.delConfirm', { name: (gDel && gDel.name) || delId }), danger: true }))) return;
+      groupReorder.cancel();
       b.disabled = true;
       try {
         var res = await api('/admin/api/groups/delete', { body: { id: delId } });
@@ -1352,75 +1330,6 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
       } finally {
         b.disabled = false;
       }
-    }
-  });
-
-  var draggedGroupIdx = null;
-
-  function clearGroupDragOverClasses() {
-    $$('#group-table tr.group-row').forEach(function (r) {
-      r.classList.remove('drag-over-top', 'drag-over-bottom', 'is-dragging');
-    });
-  }
-
-  var groupTable = $('#group-table');
-  groupTable.addEventListener('dragstart', function (e) {
-    if (e.target.closest('button, input, label, a')) return e.preventDefault();
-    var row = e.target.closest('tr.group-row');
-    if (!row) return;
-    draggedGroupIdx = +row.dataset.dragIdx;
-    row.classList.add('is-dragging');
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(draggedGroupIdx));
-  });
-
-  groupTable.addEventListener('dragover', function (e) {
-    if (draggedGroupIdx == null) return;
-    var row = e.target.closest('tr.group-row');
-    if (!row) return;
-    var toIdx = +row.dataset.dragIdx;
-    if (toIdx === draggedGroupIdx) {
-      clearGroupDragOverClasses();
-      row.classList.add('is-dragging');
-      return;
-    }
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    var rect = row.getBoundingClientRect();
-    var midY = rect.top + rect.height / 2;
-    var isTop = e.clientY < midY;
-    $$('#group-table tr.group-row').forEach(function (r) {
-      if (r !== row) r.classList.remove('drag-over-top', 'drag-over-bottom');
-    });
-    row.classList.toggle('drag-over-top', isTop);
-    row.classList.toggle('drag-over-bottom', !isTop);
-  });
-
-  groupTable.addEventListener('dragleave', function (e) {
-    var related = e.relatedTarget;
-    if (!related || !groupTable.contains(related)) {
-      clearGroupDragOverClasses();
-    }
-  });
-
-  groupTable.addEventListener('dragend', function () {
-    draggedGroupIdx = null;
-    clearGroupDragOverClasses();
-  });
-
-  groupTable.addEventListener('drop', function (e) {
-    if (draggedGroupIdx == null) return;
-    var row = e.target.closest('tr.group-row');
-    if (!row) return;
-    var toIdx = +row.dataset.dragIdx;
-    var fromIdx = draggedGroupIdx;
-    draggedGroupIdx = null;
-    var rect = row.getBoundingClientRect();
-    var midY = rect.top + rect.height / 2;
-    var insertAfter = e.clientY >= midY;
-    clearGroupDragOverClasses();
-    if (fromIdx !== toIdx) {
-      reorderGroup(fromIdx, toIdx, insertAfter);
     }
   });
 
@@ -1447,144 +1356,79 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
 
   // ---- 容灾链 ----
   var chainDraft = [];
-  var reorderChainSeq = 0;
-  var reorderChainTimer = null;
-  var reorderChainRollback = null;
+  var chainReorder = createReorderController({
+    container: $('#chain'),
+    getList: function () { return chainDraft; },
+    applyList: function (next) { chainDraft = next; drawChain(); },
+    sync: function (next) { return api('/admin/api/settings', { body: { fallbackChain: next } }); },
+    onSynced: function (res) { if (res && res.settings) state.cfg.settings = res.settings; }
+  });
 
   function renderChain() {
-    clearTimeout(reorderChainTimer);
-    reorderChainTimer = null;
-    reorderChainRollback = null;
-    reorderChainSeq++;
+    chainReorder.cancel();
     $('#fb-on').checked = state.cfg.settings.fallbackEnabled !== false;
     chainDraft = state.cfg.settings.fallbackChain.slice();
     drawChain();
-  }
-  function scheduleChainReorderSync() {
-    var thisSeq = ++reorderChainSeq;
-    clearTimeout(reorderChainTimer);
-    reorderChainTimer = setTimeout(async function () {
-      var rollback = reorderChainRollback;
-      reorderChainTimer = null;
-      var payloadChain = chainDraft.slice();
-      try {
-        var res = await api('/admin/api/settings', { body: { fallbackChain: payloadChain } });
-        if (thisSeq === reorderChainSeq) {
-          reorderChainRollback = null;
-          if (res && res.settings) state.cfg.settings = res.settings;
-        }
-      } catch (err) {
-        if (thisSeq === reorderChainSeq && rollback) {
-          reorderChainRollback = null;
-          chainDraft = rollback;
-          drawChain();
-          await showAlert({ message: err.message });
-        }
-      }
-    }, 400);
   }
   function drawChain() {
     var valid = state.cfg.models || modelsFrom(state.cfg.providers);
     $('#chain').innerHTML = chainDraft.length ? chainDraft.map(function (m, i) {
       var ok = valid.indexOf(m) >= 0;
-      return '<li class="chain-item" draggable="true" data-drag-idx="' + i + '">' +
-        '<span class="drag-handle" title="' + esc(t('providers.dragOrder')) + '" aria-label="' + esc(t('providers.dragOrder')) + '">' +
-          '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
-        '</span>' +
+      return '<li class="drag-item" draggable="true" data-drag-idx="' + i + '">' +
+        orderControlsHtml(i, chainDraft.length, 'data-cu', 'data-cd', t('providers.dragOrder')) +
         '<span class="muted mono" style="width:24px">' + (i + 1) + '</span><span class="mono grow">' + esc(m) + '</span>' +
         (ok ? '' : '<span class="tag warn">' + t('fallback.chainInvalid') + '</span>') +
-        '<button class="btn sm" data-cu="' + i + '"' + (i ? '' : ' disabled') + '>↑</button>' +
-        '<button class="btn sm" data-cd="' + i + '"' + (i < chainDraft.length - 1 ? '' : ' disabled') + '>↓</button>' +
-        '<button class="btn sm danger" data-cx="' + i + '">' + t('fallback.remove') + '</button></li>';
+        '<button type="button" class="btn sm danger" data-cx="' + i + '">' + t('fallback.remove') + '</button></li>';
     }).join('') : '<li class="muted small">' + t('fallback.chainEmpty', { models: esc(state.cfg.providers.filter(function (p) { return p.enabled && p.models.length; }).map(function (p) { return p.id + '/' + p.models[0]; }).join(' → ') || t('fallback.chainNone')) }) + '</li>';
   }
-  var draggedChainIdx = null;
-  function clearChainDragOverClasses() {
-    $$('#chain li.chain-item').forEach(function (r) {
-      r.classList.remove('drag-over-top', 'drag-over-bottom', 'is-dragging');
-    });
-  }
-  function reorderChain(fromIdx, toIdx, insertAfter) {
-    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= chainDraft.length || toIdx >= chainDraft.length) return;
-    var finalIdx = fromIdx < toIdx ? (insertAfter ? toIdx : toIdx - 1) : (insertAfter ? toIdx + 1 : toIdx);
-    if (finalIdx === fromIdx) return;
-    if (!reorderChainRollback) reorderChainRollback = chainDraft.slice();
-    var item = chainDraft.splice(fromIdx, 1)[0];
-    chainDraft.splice(finalIdx, 0, item);
+  async function persistChainImmediate(nextChain, prevChain) {
+    var opSeq = chainReorder.cancel();
+    chainDraft = nextChain;
     drawChain();
-    scheduleChainReorderSync();
+    try {
+      var res = await api('/admin/api/settings', { body: { fallbackChain: nextChain } });
+      if (chainReorder.isCurrent(opSeq) && res && res.settings) {
+        state.cfg.settings = res.settings;
+        if (JSON.stringify(chainDraft) !== JSON.stringify(res.settings.fallbackChain)) {
+          chainDraft = res.settings.fallbackChain.slice();
+          drawChain();
+        }
+      }
+    } catch (err) {
+      if (chainReorder.isCurrent(opSeq)) {
+        chainDraft = prevChain;
+        drawChain();
+      }
+      await showAlert({ message: err.message });
+    }
   }
-  var chainList = $('#chain');
-  chainList.addEventListener('dragstart', function (e) {
-    if (e.target.closest('button, input, label, a')) return e.preventDefault();
-    var row = e.target.closest('li.chain-item');
-    if (!row) return;
-    draggedChainIdx = +row.dataset.dragIdx;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(draggedChainIdx));
-    setTimeout(function () { if (row) row.classList.add('is-dragging'); }, 0);
-  });
-  chainList.addEventListener('dragover', function (e) {
-    if (draggedChainIdx === null) return;
-    var targetRow = e.target.closest('li.chain-item');
-    if (!targetRow) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    var targetIdx = +targetRow.dataset.dragIdx;
-    if (targetIdx === draggedChainIdx) {
-      clearChainDragOverClasses();
-      targetRow.classList.add('is-dragging');
-      return;
+  $('#fb-on').addEventListener('change', async function () {
+    var enabled = this.checked;
+    try {
+      var res = await api('/admin/api/settings', { body: { fallbackEnabled: enabled } });
+      if (res && res.settings) state.cfg.settings = res.settings;
+      toast(t('fallback.saved'));
+    } catch (err) {
+      this.checked = !enabled;
+      await showAlert({ message: err.message });
     }
-    var rect = targetRow.getBoundingClientRect();
-    var isBelow = e.clientY >= (rect.top + rect.height / 2);
-    $$('#chain li.chain-item').forEach(function (r) { if (r !== targetRow) r.classList.remove('drag-over-top', 'drag-over-bottom'); });
-    targetRow.classList.toggle('drag-over-top', !isBelow);
-    targetRow.classList.toggle('drag-over-bottom', isBelow);
-  });
-  chainList.addEventListener('dragleave', function (e) {
-    if (!e.relatedTarget || !chainList.contains(e.relatedTarget)) {
-      $$('#chain li.chain-item').forEach(function (r) { r.classList.remove('drag-over-top', 'drag-over-bottom'); });
-    }
-  });
-  chainList.addEventListener('drop', function (e) {
-    if (draggedChainIdx === null) return;
-    e.preventDefault();
-    var targetRow = e.target.closest('li.chain-item');
-    var fromIdx = draggedChainIdx;
-    draggedChainIdx = null;
-    clearChainDragOverClasses();
-    if (!targetRow) return;
-    var toIdx = +targetRow.dataset.dragIdx;
-    if (fromIdx === toIdx) return;
-    var rect = targetRow.getBoundingClientRect();
-    reorderChain(fromIdx, toIdx, e.clientY >= (rect.top + rect.height / 2));
-  });
-  chainList.addEventListener('dragend', function () {
-    draggedChainIdx = null;
-    clearChainDragOverClasses();
   });
   $('#chain').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.cu) { reorderChain(+b.dataset.cu, +b.dataset.cu - 1, false); return; }
-    if (b.dataset.cd) { reorderChain(+b.dataset.cd, +b.dataset.cd + 1, true); return; }
-    if (b.dataset.cx) { chainDraft.splice(+b.dataset.cx, 1); drawChain(); }
+    if (b.dataset.cu != null) { var u = +b.dataset.cu; chainReorder.move(u, u - 1, false); return; }
+    if (b.dataset.cd != null) { var d = +b.dataset.cd; chainReorder.move(d, d + 1, true); return; }
+    if (b.dataset.cx != null) {
+      var prev = chainDraft.slice();
+      var next = prev.slice();
+      next.splice(+b.dataset.cx, 1);
+      persistChainImmediate(next, prev);
+    }
   });
   $('#chain-add-btn').addEventListener('click', function () {
-    var v = $('#chain-add').value; if (v && chainDraft.indexOf(v) < 0) { chainDraft.push(v); drawChain(); }
-  });
-  $('#chain-save').addEventListener('click', async function () {
-    var saveBtn = $('#chain-save');
-    if (saveBtn.disabled) return;
-    clearTimeout(reorderChainTimer);
-    reorderChainTimer = null;
-    reorderChainRollback = null;
-    reorderChainSeq++;
-    saveBtn.disabled = true;
-    saveBtn.textContent = t('common.saving');
-    try { setCfg(await api('/admin/api/settings', { body: { fallbackEnabled: $('#fb-on').checked, fallbackChain: chainDraft } })); toast(t('fallback.saved')); }
-    catch (err) { await showAlert({ message: err.message }); }
-    finally { saveBtn.disabled = false; saveBtn.textContent = t('fallback.save'); }
+    var v = $('#chain-add').value;
+    if (!v || chainDraft.indexOf(v) >= 0) return;
+    var prev = chainDraft.slice();
+    persistChainImmediate(prev.concat([v]), prev);
   });
 
   // ---- 批量选择模型加入容灾链 ----
@@ -1734,13 +1578,29 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
     renderChainPickerGroups();
   });
   $('#chain-picker-none').addEventListener('click', function () { pickerSelected.clear(); renderChainPickerGroups(); });
-  $('#chain-picker-confirm').addEventListener('click', function () {
-    var nextDraft = chainDraft.filter(function (k) { return pickerSelected.has(k); });
-    pickerSelected.forEach(function (k) { if (nextDraft.indexOf(k) < 0) nextDraft.push(k); });
-    chainDraft = nextDraft;
-    drawChain();
-    $('#dlg-chain-picker').close();
-    toast(t('fallback.pickerToastAdded', { count: chainDraft.length }));
+  $('#chain-picker-confirm').addEventListener('click', async function () {
+    var btn = this;
+    if (btn.disabled) return;
+    var nextChain = chainDraft.filter(function (k) { return pickerSelected.has(k); });
+    pickerSelected.forEach(function (k) { if (nextChain.indexOf(k) < 0) nextChain.push(k); });
+    var opSeq = chainReorder.cancel();
+    btn.disabled = true;
+    btn.textContent = t('common.saving');
+    try {
+      var res = await api('/admin/api/settings', { body: { fallbackChain: nextChain } });
+      if (chainReorder.isCurrent(opSeq) && res && res.settings) {
+        state.cfg.settings = res.settings;
+        chainDraft = res.settings.fallbackChain.slice();
+        drawChain();
+      }
+      $('#dlg-chain-picker').close();
+      toast(t('fallback.pickerToastAdded', { count: chainDraft.length }));
+    } catch (err) {
+      await showAlert({ message: err.message });
+    } finally {
+      btn.disabled = false;
+      btn.textContent = t('fallback.pickerConfirm');
+    }
   });
 
   function renderModelSelects() {
@@ -1957,8 +1817,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
 
   function renderKeys(items) {
     state.keys = items || [];
-    $('#key-table').innerHTML = '<tr><th>' + t('keys.thName') + '</th><th>' + t('keys.thKey') + '</th><th class="col-quota">' + t('keys.thQuota') + '</th><th>' + t('keys.thCreated') + '</th><th>' + t('keys.thLastUsed') + '</th><th class="col-actions">' + t('keys.thActions') + '</th></tr>' +
-      (state.keys.length ? state.keys.map(function (k) {
+    $('#key-table').innerHTML = '<tr><th class="col-order">' + t('keys.thOrder') + '</th><th>' + t('keys.thName') + '</th><th>' + t('keys.thKey') + '</th><th class="col-quota">' + t('keys.thQuota') + '</th><th>' + t('keys.thCreated') + '</th><th>' + t('keys.thLastUsed') + '</th><th class="col-actions">' + t('keys.thActions') + '</th></tr>' +
+      (state.keys.length ? state.keys.map(function (k, i) {
         var isUnmasked = !!state.unmaskedKeys[k.id];
         var rawKey = k.raw_key || k.preview || '';
         var displayKey = isUnmasked ? rawKey : '*'.repeat(rawKey.length);
@@ -1987,7 +1847,9 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
           (limit > 0 ? '<div class="quota-bar-bg"><div class="quota-bar-fill ' + barClass + '" style="width:' + pct + '%"></div></div>' : '') +
           '</div>';
 
-        return '<tr><td class="col-key-name"><b>' + esc(k.name) + '</b></td>' +
+        return '<tr class="drag-item" draggable="true" data-drag-idx="' + i + '">' +
+          '<td class="col-order">' + orderControlsHtml(i, state.keys.length, 'data-kup', 'data-kdown', t('keys.dragOrder')) + '</td>' +
+          '<td class="col-key-name"><b>' + esc(k.name) + '</b></td>' +
           '<td>' + keyHtml + '</td>' +
           '<td class="col-quota">' + quotaHtml + '</td>' +
           '<td class="small">' + fmtTime(k.created_at) + '</td>' +
@@ -1998,11 +1860,24 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
             '<button class="btn sm" data-kconfig="' + esc(k.id) + '">' + t('keys.config') + '</button>' +
             '<button class="btn sm danger" data-kdel="' + esc(k.id) + '">' + t('keys.delete') + '</button>' +
           '</div></td></tr>';
-      }).join('') : '<tr><td colspan="6" class="muted">' + t('keys.empty') + '</td></tr>');
+      }).join('') : '<tr><td colspan="7" class="muted">' + t('keys.empty') + '</td></tr>');
     $('#lf-key').innerHTML = '<option value="">' + t('logs.allKeys') + '</option><option value="admin">' + t('logs.adminTest') + '</option>' + state.keys.map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + '</option>'; }).join('');
   }
 
+  var keyReorder = createReorderController({
+    container: $('#key-table'),
+    getList: function () { return state.keys; },
+    applyList: function (next) { renderKeys(next); },
+    sync: function (next) {
+      return api('/admin/api/keys/reorder', { body: { ids: next.map(function (k) { return k.id; }) } });
+    },
+    onSynced: function (res) {
+      if (res && res.items) state.keys = res.items;
+    }
+  });
+
   async function loadKeys() {
+    keyReorder.cancel();
     try {
       var r = await api('/admin/api/keys');
       renderKeys(r.items);
@@ -2042,8 +1917,10 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
   });
 
   $('#key-table').addEventListener('click', async function (e) {
-    var b = e.target.closest('[data-ktoggle], [data-kcopy], [data-kconfig], [data-kdel]'); if (!b) return;
+    var b = e.target.closest('[data-kup], [data-kdown], [data-ktoggle], [data-kcopy], [data-kconfig], [data-kdel]'); if (!b) return;
     try {
+      if (b.dataset.kup != null) { var u = +b.dataset.kup; keyReorder.move(u, u - 1, false); return; }
+      if (b.dataset.kdown != null) { var d = +b.dataset.kdown; keyReorder.move(d, d + 1, true); return; }
       if (b.dataset.ktoggle) {
         var id = b.dataset.ktoggle;
         state.unmaskedKeys[id] = !state.unmaskedKeys[id];
@@ -2094,6 +1971,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
       if (b.dataset.kdel) {
         var delId = b.dataset.kdel;
         if (!(await showConfirm({ message: t('keys.delConfirm'), danger: true }))) return;
+        keyReorder.cancel();
         var prevDel = state.keys.slice();
         state.keys = state.keys.filter(function (k) { return k.id !== delId; });
         renderKeys(state.keys);

@@ -1170,6 +1170,12 @@ try {
   ok(r.status === 200 && d.ok && Array.isArray(d.items) && d.items.some((k) => k.id === keyRow.id && k.revoked), '吊销返回 items', JSON.stringify(d).slice(0, 300));
   r = await req('/v1/models', { headers: H });
   ok(r.status === 401, '吊销后立即 401');
+  r = await admin('/admin/api/keys', { name: '排序测试Key' });
+  const key2 = await j(r);
+  r = await admin('/admin/api/keys/reorder', { ids: [keyRow.id, key2.id] });
+  d = await j(r);
+  ok(r.status === 200 && d.ok && Array.isArray(d.items) && d.items[0].id === keyRow.id && d.items[1].id === key2.id, '密钥重排持久化生效', JSON.stringify(d).slice(0, 300));
+  await admin('/admin/api/keys/delete', { id: key2.id });
   r = await admin('/admin/api/keys/delete', { id: keyRow.id });
   d = await j(r);
   ok(r.status === 200 && d.ok && Array.isArray(d.items) && !d.items.some((k) => k.id === keyRow.id), '删除返回 items 且已去掉该密钥', JSON.stringify(d).slice(0, 300));

@@ -1,7 +1,7 @@
 // 管理接口：管理员密码登录（Worker secret ADMIN_PASSWORD），HMAC 签名的会话 Cookie
 
 import { getConfig, saveConfig, normalizeProvider, parseModels, normalizeGroup } from './config.js';
-import { createKey, deleteKey, listKeys, renameKey, revokeKey, rotateKey, setKeyQuota, updateKeyConfig } from './keys.js';
+import { createKey, deleteKey, listKeys, renameKey, reorderKeys, revokeKey, rotateKey, setKeyQuota, updateKeyConfig } from './keys.js';
 import { clearLogs, queryLogs, statsSummary } from './logs.js';
 import { handleProxy, listModels } from './gateway.js';
 import { anthropicHeaders, anthropicUrl } from './anthropic.js';
@@ -661,6 +661,11 @@ export async function handleAdminApi(request, env, ctx, path) {
     const { id } = await readJson(request);
     await deleteKey(env, id);
     return json({ ok: true, items: await listKeys(env) });
+  }
+  if (path === '/admin/api/keys/reorder' && method === 'POST') {
+    const { ids } = await readJson(request);
+    if (!Array.isArray(ids)) return err('ids 必须是数组');
+    return json({ ok: true, items: await reorderKeys(env, ids) });
   }
 
   // ---- 日志 ----
