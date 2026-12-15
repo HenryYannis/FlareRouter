@@ -2218,6 +2218,14 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
     try { await loadLogs(); }
     finally { btn.disabled = false; btn.textContent = t('logs.query'); }
   });
+  $('#lf-refresh').addEventListener('click', async function () {
+    var btn = $('#lf-refresh');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = t('overview.refreshing');
+    try { await loadLogs(); }
+    finally { btn.disabled = false; btn.textContent = t('overview.refresh'); }
+  });
   $('#log-prev').addEventListener('click', function () { state.logOffset = Math.max(0, state.logOffset - state.logLimit); loadLogs(); });
   $('#log-next').addEventListener('click', function () { state.logOffset += state.logLimit; loadLogs(); });
   $('#lf-clear').addEventListener('click', async function () {
