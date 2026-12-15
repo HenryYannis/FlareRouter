@@ -318,14 +318,20 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
       causes: { zh: '请求体 JSON 格式非法；缺少必填参数；上下文长度超出模型窗口（context length exceeded）；模型不支持传入的参数。', 'zh-Hant': '請求體 JSON 格式非法；缺少必填參數；上下文長度超出模型上限；模型不支援傳入的參數。', en: 'Malformed JSON payload, missing required parameters, context length exceeded, or unsupported parameters.' },
       solutions: { zh: '检查客户端请求体与参数格式；适当截断历史对话开启滑窗；核对该模型文档规范。', 'zh-Hant': '檢查客戶端請求體與參數格式；適當截斷歷史對話；核對該模型文檔規範。', en: 'Check request body syntax; truncate chat history; verify parameter compatibility against model docs.' } },
     { code: 401, name: 'Unauthorized', cls: 'c4xx',
-      causes: { zh: '网关 API Key 错误或未传（缺少 Authorization 请求头）；上游服务商 API Key 无效、已失效或填写错误。', 'zh-Hant': '網關 API Key 錯誤或未攜帶；上游服務商 API Key 無效、已過期或填錯。', en: 'Missing or invalid gateway API key (Authorization header); or upstream provider API key is invalid/expired.' },
-      solutions: { zh: '检查客户端是否携带 Authorization: Bearer <key>；在后台「上游」编辑窗口核对服务商 Key 并重新测活。', 'zh-Hant': '檢查客戶端是否攜帶 Authorization: Bearer <key>；在「上游」編輯視窗核對 Key 並重新測活。', en: 'Verify Authorization header in client; re-check and test provider API key under "Providers".' } },
+      causes: { zh: '网关 API Key 错误或未传（缺少 Authorization / x-api-key 请求头）；上游服务商 API Key 无效、已失效或填写错误。', 'zh-Hant': '網關 API Key 錯誤或未攜帶（缺少 Authorization / x-api-key 請求頭）；上游服務商 API Key 無效、已過期或填錯。', en: 'Missing or invalid gateway API key (Authorization / x-api-key header); or upstream provider API key is invalid/expired.' },
+      solutions: { zh: '检查客户端是否携带 Authorization: Bearer <key>（或 x-api-key: <key>）；在后台「上游」编辑窗口核对服务商 Key 并重新测活。', 'zh-Hant': '檢查客戶端是否攜帶 Authorization: Bearer <key>（或 x-api-key: <key>）；在「上游」編輯視窗核對 Key 並重新測活。', en: 'Verify Authorization: Bearer <key> (or x-api-key) in client; re-check and test provider API key under "Providers".' } },
     { code: 402, name: 'Payment Required', cls: 'c4xx',
       causes: { zh: '对应上游服务商账户欠费或可用余额不足。', 'zh-Hant': '對應上游服務商帳戶欠費或可用餘額不足。', en: 'Upstream provider account out of credits, balance exhausted, or payment required.' },
       solutions: { zh: '前往服务商控制台充值。<div class="muted small" style="margin-top:3px">💡 <b>网关特性：</b>开启容灾链时，网关遇到 402 会自动 0ms 快速熔断跳过该服务商，尝试后续服务商。</div>', 'zh-Hant': '前往服務商控制台儲值。<div class="muted small" style="margin-top:3px">💡 <b>網關特性：</b>開啟容災鏈時，遇到 402 會自動 0ms 快速熔斷跳過該商並嘗試下一家。</div>', en: 'Top up credits in upstream console.<div class="muted small" style="margin-top:3px">💡 <b>Gateway:</b> Automatically fast-fails over (0ms) to next provider if failover chain is enabled.</div>' } },
+    { code: 403, name: 'Forbidden', cls: 'c4xx',
+      causes: { zh: '① <b>网关模型权限拦截</b>：当前 Key 开启了模型白名单/黑名单，禁止调用该模型（model_not_allowed）；② <b>上游拒绝访问</b>：地区/IP 受限或账号无该模型权限。', 'zh-Hant': '① <b>網關模型權限攔截</b>：目前 Key 開啟了模型白名單/黑名單，禁止調用該模型；② <b>上游拒絕存取</b>：地區/IP 受限或帳號無該模型權限。', en: '① <b>Gateway Model Policy</b>: Key whitelist/blacklist blocks this model (model_not_allowed); ② <b>Upstream Forbidden</b>: IP/region blocked or account lacks model access.' },
+      solutions: { zh: '若是网关拦截，在「密钥 → 编辑」里调整模型访问控制；若是上游拒绝，开启容灾链时网关会自动熔断并尝试下一家。', 'zh-Hant': '若為網關攔截，在「密鑰 → 編輯」調整模型訪問控制；若為上游拒絕，開啟容災鏈時會自動熔斷並嘗試下一家。', en: 'If blocked by gateway, adjust model policy in "Keys → Edit"; if upstream, gateway auto-failovers when failover chain is enabled.' } },
     { code: 404, name: 'Not Found', cls: 'c4xx',
-      causes: { zh: '请求的模型名称不存在或拼写错误；Base URL 缺少 /v1；指定的服务商未配置该模型。', 'zh-Hant': '請求的模型名稱不存在或拼寫錯誤；Base URL 缺少 /v1；指定的服務商未配置該模型。', en: 'Model name not found or misspelled; Base URL missing /v1 path; model not registered under provider.' },
-      solutions: { zh: '访问 GET /v1/models 查看可用模型列表；按「服务商ID/模型」或 FlareRouter/auto（或 auto）调用；确认 Base URL 为 https://域名/v1。', 'zh-Hant': '訪問 GET /v1/models 查看可用模型列表；按「服務商ID/模型」或 FlareRouter/auto（或 auto）調用；確認 Base URL 為 https://網域名稱/v1。', en: 'Query GET /v1/models for available list; use "provider/model" or "FlareRouter/auto" (or "auto"); ensure Base URL ends with /v1.' } },
+      causes: { zh: '请求的模型或分组名称不存在、拼写错误；Base URL 缺少 /v1；指定的服务商未配置该模型。', 'zh-Hant': '請求的模型或分組名稱不存在、拼寫錯誤；Base URL 缺少 /v1；指定的服務商未配置該模型。', en: 'Model or group name not found or misspelled; Base URL missing /v1 path; model not registered under provider.' },
+      solutions: { zh: '访问 GET /v1/models 查看可用列表；按「服务商ID/模型」、「group/分组ID」或 FlareRouter/auto 调用；确认 Base URL 为 https://域名/v1。', 'zh-Hant': '訪問 GET /v1/models 查看可用列表；按「服務商ID/模型」、「group/分組ID」或 FlareRouter/auto 調用；確認 Base URL 為 https://網域名稱/v1。', en: 'Query GET /v1/models for available list; use "provider/model", "group/id", or "FlareRouter/auto"; ensure Base URL ends with /v1.' } },
+    { code: 413, name: 'Payload Too Large', cls: 'c4xx',
+      causes: { zh: '请求体过大（如携带过多图片/文件附件或历史上下文超限），超过网关或上游接收上限。', 'zh-Hant': '請求體過大（如攜帶過多圖片/檔案附件或歷史上下文超限），超出網關或上游接收上限。', en: 'Request payload too large (excessive images/files or oversized chat history) exceeding gateway or upstream limits.' },
+      solutions: { zh: '减少单次附件数量或压缩图片体积；适当截断或清理较早的历史对话。', 'zh-Hant': '減少單次附件數量或壓縮圖片體積；適當截斷或清理較早的歷史對話。', en: 'Reduce attachment count or compress images; trim older conversation history.' } },
     { code: 429, name: 'Too Many Requests', cls: 'c4xx',
       causes: { zh: '① <b>网关限额超限</b>：当前 Key 消耗达到后台设置的 Token 限额（可在「密钥」页查看红色已超额标识）；② <b>上游限流/欠费</b>：上游并发超频（RPM/TPM）或配额耗尽。', 'zh-Hant': '① <b>網關限額超額</b>：目前 Key 消耗達到後台設置的 Token 上限（可在「密鑰」頁檢視紅色已超額標記）；② <b>上游限流/超額</b>：上游併發超頻或配額用盡。', en: '① <b>Gateway Quota</b>: Key hit Token limit (marked red in "Keys"); ② <b>Upstream Rate Limit</b>: Provider RPM/TPM limit or credit exhausted.' },
       solutions: { zh: '若是网关限额，在「密钥」页提高上限或重置已用额度为 0；若是上游问题，网关会自动熔断并尝试容灾链下一家。<div class="muted small" style="margin-top:3px">💡 <b>提示：</b>网关密钥超额时，模型列表（/v1/models）仍保持可正常拉取。</div>', 'zh-Hant': '若為網關密鑰超額，在「密鑰」頁調高限額或重置已用額度為 0；若為上游問題，網關會自動熔斷並嘗試容災鏈下一家。<div class="muted small" style="margin-top:3px">💡 <b>提示：</b>網關密鑰超額時，模型列表（/v1/models）仍可正常取得。</div>', en: 'If gateway quota, raise limit or reset usage in "Keys"; if upstream, gateway automatically failovers to the next provider.<div class="muted small" style="margin-top:3px">💡 <b>Tip:</b> GET /v1/models remains accessible even when quota is exceeded.</div>' } },
@@ -340,7 +346,10 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
       solutions: { zh: '前往「上游」启用服务商并配置模型；若为全链失败，在「日志」中查看每家服务商的失败明细。', 'zh-Hant': '前往「上游」啟用服務商並配置模型；若為全鏈失敗，在「日誌」查看各家失敗原因。', en: 'Enable at least one provider with models in "Providers"; check "Logs" for root cause across providers.' } },
     { code: 504, name: 'Gateway Timeout', cls: 'c5xx',
       causes: { zh: '上游生成响应时间过长，超过 Cloudflare Workers 最大执行超时限制（通常约 100 秒）；上游无响应挂起。', 'zh-Hant': '上游回應時間過長，超出 Cloudflare Workers 執行時間上限（通常約 100 秒）；上游無回應。', en: 'Upstream response exceeded Cloudflare Workers execution timeout (~100s); network stall.' },
-      solutions: { zh: '在客户端开启流式传输（"stream": true）保持连接心跳；精简提示词或换用响应更快的模型。', 'zh-Hant': '在客戶端開啟串流傳輸（"stream": true）保持心跳；精簡提示詞或換用更快的模型。', en: 'Enable streaming ("stream": true) to maintain active connection; reduce prompt tokens; use faster models.' } }
+      solutions: { zh: '在客户端开启流式传输（"stream": true）保持连接心跳；精简提示词或换用响应更快的模型。', 'zh-Hant': '在客戶端開啟串流傳輸（"stream": true）保持心跳；精簡提示詞或換用更快的模型。', en: 'Enable streaming ("stream": true) to maintain active connection; reduce prompt tokens; use faster models.' } },
+    { code: 529, name: 'Overloaded', cls: 'c5xx',
+      causes: { zh: 'Anthropic 官方或 Claude 兼容上游服务商当前并发过载（overloaded_error）。', 'zh-Hant': 'Anthropic 官方或 Claude 相容上游服務商目前併發過載（overloaded_error）。', en: 'Anthropic or Claude-compatible upstream is temporarily overloaded (overloaded_error).' },
+      solutions: { zh: '开启容灾链时网关会自动切换下一家服务商；未开启时稍后重试或改用其他模型。', 'zh-Hant': '開啟容災鏈時網關會自動切換下一家服務商；未開啟時稍後重試或改用其他模型。', en: 'Gateway automatically fails over when failover chain is enabled; otherwise retry later or switch models.' } }
   ];
 
   function renderErrorTable() {
@@ -1376,7 +1385,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, edit
       var ok = valid.indexOf(m) >= 0;
       return '<li class="drag-item" draggable="true" data-drag-idx="' + i + '">' +
         orderControlsHtml(i, chainDraft.length, 'data-cu', 'data-cd', t('providers.dragOrder')) +
-        '<span class="muted mono" style="width:24px">' + (i + 1) + '</span><span class="mono grow">' + esc(m) + '</span>' +
+        '<span class="mono grow">' + esc(m) + '</span>' +
         (ok ? '' : '<span class="tag warn">' + t('fallback.chainInvalid') + '</span>') +
         '<button type="button" class="btn sm danger" data-cx="' + i + '">' + t('fallback.remove') + '</button></li>';
     }).join('') : '<li class="muted small">' + t('fallback.chainEmpty', { models: esc(state.cfg.providers.filter(function (p) { return p.enabled && p.models.length; }).map(function (p) { return p.id + '/' + p.models[0]; }).join(' → ') || t('fallback.chainNone')) }) + '</li>';
