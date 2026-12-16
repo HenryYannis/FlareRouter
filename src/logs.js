@@ -106,7 +106,7 @@ function buildWhere(q) {
 }
 
 export async function queryLogs(env, q) {
-  const limit = Math.min(Math.max(parseInt(q.limit || '50', 10) || 50, 1), 500);
+  const limit = Math.min(Math.max(parseInt(q.limit || '25', 10) || 25, 1), 500);
   const offset = Math.max(parseInt(q.offset || '0', 10) || 0, 0);
   const sort = SORTABLE.has(q.sort) ? q.sort : 'ts';
   const { sql, args } = buildWhere(q);

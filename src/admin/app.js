@@ -14,7 +14,7 @@ var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
-var state = { cfg: null, keys: [], logOffset: 0, logLimit: 50, logTotal: 0, editing: null, fetched: [], lang: 'zh', unmaskedKeys: {} };
+var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, editing: null, fetched: [], lang: 'zh', unmaskedKeys: {} };
 
   function t(path, params) {
     var lang = state.lang || 'zh';
