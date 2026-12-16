@@ -253,7 +253,7 @@ nav button.on:hover {
 }
 
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.grow { flex: 1; }
+.grow { flex: 1; min-width: 0; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-meta); }
 
@@ -884,6 +884,15 @@ dialog .df {
   gap: 8px;
   padding: 6px 0;
   border-bottom: 1px solid var(--border);
+}
+.chain li > .order-controls,
+.chain li > .tag,
+.chain li > .btn {
+  flex-shrink: 0;
+}
+.chain li > .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .chain { list-style: none; padding: 0; margin: 0 0 10px; }
 
