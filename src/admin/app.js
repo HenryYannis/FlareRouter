@@ -248,7 +248,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
 
   async function api(path, opts) {
     opts = opts || {};
-    var init = { method: opts.method || 'GET', headers: { 'X-Admin': '1' }, credentials: 'same-origin' };
+    var init = { method: opts.method || 'GET', headers: { 'X-Admin': '1' }, credentials: 'same-origin', cache: 'no-store' };
     if (opts.signal) init.signal = opts.signal;
     if (opts.body !== undefined) { init.method = opts.method || 'POST'; init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
     var res = await fetch(path, init);

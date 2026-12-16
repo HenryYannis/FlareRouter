@@ -16,6 +16,7 @@ const ID_RE = /^[A-Za-z0-9_.-]{1,40}$/;
 const RESERVED_IDS = new Set(['group', 'auto', 'flarerouter', 'admin', 'api', 'v1']);
 
 const err = (message, status = 400) => json({ error: message }, status);
+const NO_STORE = { 'Cache-Control': 'no-store' };
 
 async function hmacHex(secret, data) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -212,12 +213,12 @@ export async function handleAdminApi(request, env, ctx, path) {
 
   const url = new URL(request.url);
 
-  if (path === '/admin/api/me' && method === 'GET') return json({ ok: true });
+  if (path === '/admin/api/me' && method === 'GET') return json({ ok: true }, 200, NO_STORE);
 
   // ---- 配置 / 服务商 ----
   if (path === '/admin/api/config' && method === 'GET') {
     const cfg = await getConfig(env, { fresh: true });
-    return json({ ...publicConfig(cfg), models: listModels(cfg).data.map((m) => m.id) });
+    return json({ ...publicConfig(cfg), models: listModels(cfg).data.map((m) => m.id) }, 200, NO_STORE);
   }
 
   if (path === '/admin/api/providers' && method === 'POST') {
@@ -614,7 +615,7 @@ export async function handleAdminApi(request, env, ctx, path) {
   }
 
   // ---- 调用密钥 ----
-  if (path === '/admin/api/keys' && method === 'GET') return json({ items: await listKeys(env) });
+  if (path === '/admin/api/keys' && method === 'GET') return json({ items: await listKeys(env) }, 200, NO_STORE);
   if (path === '/admin/api/keys' && method === 'POST') {
     const { name } = await readJson(request);
     return json(await createKey(env, String(name || '').trim() || '未命名'));
@@ -670,14 +671,14 @@ export async function handleAdminApi(request, env, ctx, path) {
 
   // ---- 日志 ----
   if (path === '/admin/api/logs' && method === 'GET') {
-    return json(await queryLogs(env, Object.fromEntries(url.searchParams)));
+    return json(await queryLogs(env, Object.fromEntries(url.searchParams)), 200, NO_STORE);
   }
   if (path === '/admin/api/logs/redacted' && method === 'GET') {
     const ts = url.searchParams.get('ts');
-    if (!ts || !env.CONFIG || typeof env.CONFIG.get !== 'function') return json({ items: [] });
+    if (!ts || !env.CONFIG || typeof env.CONFIG.get !== 'function') return json({ items: [] }, 200, NO_STORE);
     const raw = await env.CONFIG.get(`redact:log:${ts}`);
     if (raw) {
-      try { return json({ items: JSON.parse(raw) }); } catch {}
+      try { return json({ items: JSON.parse(raw) }, 200, NO_STORE); } catch {}
     }
     // 削峰兜底：若无专门时间戳明细（削峰已跳过重复写入），从 D1 对应日志中反查暗号原词
     if (env.DB && typeof env.DB.prepare === 'function') {
@@ -701,11 +702,11 @@ export async function handleAdminApi(request, env, ctx, path) {
               }
             })
           )).filter(Boolean);
-          if (items.length) return json({ items });
+          if (items.length) return json({ items }, 200, NO_STORE);
         }
       } catch {}
     }
-    return json({ items: [] });
+    return json({ items: [] }, 200, NO_STORE);
   }
   if (path === '/admin/api/logs/clear' && method === 'POST') {
     const { before } = await readJson(request);
@@ -713,7 +714,7 @@ export async function handleAdminApi(request, env, ctx, path) {
   }
   if (path === '/admin/api/stats' && method === 'GET') {
     const days = Math.max(1, Math.min(90, parseInt(url.searchParams.get('days') || '1', 10) || 1));
-    return json(await statsSummary(env, Date.now() - days * 86400000));
+    return json(await statsSummary(env, Date.now() - days * 86400000), 200, NO_STORE);
   }
 
   return err(`未知接口 ${method} ${path}`, 404);
