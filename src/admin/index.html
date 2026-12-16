@@ -102,13 +102,15 @@
     <section data-pane="overview">
       <div class="card">
         <div class="row" style="margin-bottom:12px">
-          <h2 style="margin:0" data-i18n="overview.statsTitle">调用统计</h2><span class="grow"></span>
-          <select id="stats-days">
-            <option value="1" data-i18n="overview.days24h">近 24 小时</option>
-            <option value="7" data-i18n="overview.days7d">近 7 天</option>
-            <option value="30" data-i18n="overview.days30d">近 30 天</option>
-          </select>
-          <button class="btn sm" id="stats-refresh" data-i18n="overview.refresh">刷新</button>
+          <h2 style="margin:0" data-i18n="overview.statsTitle">调用统计</h2>
+          <div class="row" style="margin-left:auto">
+            <select id="stats-days">
+              <option value="1" data-i18n="overview.days24h">近 24 小时</option>
+              <option value="7" data-i18n="overview.days7d">近 7 天</option>
+              <option value="30" data-i18n="overview.days30d">近 30 天</option>
+            </select>
+            <button class="btn sm" id="stats-refresh" data-i18n="overview.refresh">刷新</button>
+          </div>
         </div>
         <div class="stats" id="stats"></div>
         <div class="scroll-x" style="margin-top:14px"><table id="stats-prov"></table></div>

@@ -2163,7 +2163,12 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
 
   // ---- 日志 ----
   var logItems = [];
+  var logsLoading = false;
   async function loadLogs() {
+    if (logsLoading) return;
+    logsLoading = true;
+    $('#log-prev').disabled = true;
+    $('#log-next').disabled = true;
     var p = new URLSearchParams({ limit: state.logLimit, offset: state.logOffset });
     if ($('#lf-status').value) p.set('status', $('#lf-status').value);
     if ($('#lf-fb').checked) p.set('fallback', '1');
@@ -2173,8 +2178,19 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     if ($('#lf-q').value.trim()) p.set('q', $('#lf-q').value.trim());
     try {
       var r = await api('/admin/api/logs?' + p.toString());
+      if (r && r.total > 0 && (r.offset || 0) >= r.total && state.logOffset > 0) {
+        state.logOffset = Math.max(0, Math.floor((r.total - 1) / state.logLimit) * state.logLimit);
+        logsLoading = false;
+        return await loadLogs();
+      }
       renderLogs(r);
-    } catch (err) { $('#log-table').innerHTML = '<tr><td class="err">' + esc(err.message) + '</td></tr>'; }
+    } catch (err) {
+      $('#log-table').innerHTML = '<tr><td class="err">' + esc(err.message) + '</td></tr>';
+      $('#log-prev').disabled = state.logOffset <= 0;
+      $('#log-next').disabled = state.logOffset + logItems.length >= state.logTotal;
+    } finally {
+      logsLoading = false;
+    }
   }
   function renderLogs(r) {
     r = r || { items: [], total: 0, offset: 0 };
@@ -2197,7 +2213,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
           '<td>' + (l.fallback ? '<span class="tag warn">' + t('logs.attemptN', { n: l.attempts }) + '</span>' : '') + '</td></tr>';
       }).join('') : '<tr><td colspan="7" class="muted">' + t('logs.empty') + '</td></tr>');
     var end = Math.min(offset + logItems.length, state.logTotal);
-    $('#log-info').textContent = state.logTotal ? t('logs.pageInfo', { start: offset + 1, end: end, total: state.logTotal }) : '';
+    $('#log-info').textContent = (state.logTotal && logItems.length) ? t('logs.pageInfo', { start: offset + 1, end: end, total: state.logTotal }) : '';
     $('#log-prev').disabled = offset <= 0; $('#log-next').disabled = end >= state.logTotal;
   }
   var PROTO_NAME = { openai: 'OpenAI', anthropic: 'Anthropic', responses: 'Responses' };
@@ -2226,8 +2242,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     try { await loadLogs(); }
     finally { btn.disabled = false; btn.textContent = t('overview.refresh'); }
   });
-  $('#log-prev').addEventListener('click', function () { state.logOffset = Math.max(0, state.logOffset - state.logLimit); loadLogs(); });
-  $('#log-next').addEventListener('click', function () { state.logOffset += state.logLimit; loadLogs(); });
+  $('#log-prev').addEventListener('click', function () { if (logsLoading) return; state.logOffset = Math.max(0, state.logOffset - state.logLimit); loadLogs(); });
+  $('#log-next').addEventListener('click', function () { if (logsLoading) return; state.logOffset += state.logLimit; loadLogs(); });
   $('#lf-clear').addEventListener('click', async function () {
     if (!(await showConfirm({ message: t('logs.clearConfirm'), danger: true }))) return;
     var btn = $('#lf-clear');
