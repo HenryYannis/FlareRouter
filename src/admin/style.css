@@ -901,6 +901,9 @@ dialog .df {
   gap: 8px;
   flex-wrap: wrap;
 }
+.card-head-row > .card-head-left + * {
+  margin-left: auto;
+}
 .card-actions-end {
   display: flex;
   justify-content: flex-end;
@@ -1234,9 +1237,6 @@ footer a:hover { color: var(--primary); }
     white-space: nowrap;
     text-align: center;
     font-size: 13px;
-  }
-  .card-head-row #add-prov {
-    margin-left: auto;
   }
 }
 
