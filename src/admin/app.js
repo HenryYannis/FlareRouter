@@ -1767,8 +1767,16 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
   // ---- 密钥 ----
   function fmtTokens(n) {
     var v = Number(n) || 0;
-    if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + 'M';
-    if (v >= 1000) return (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'K';
+    var units = [
+      [1e12, 'T'],
+      [1e9, 'B'],
+      [1e6, 'M'],
+      [1e3, 'K'],
+    ];
+    for (var i = 0; i < units.length; i++) {
+      var unit = units[i][0];
+      if (v >= unit) return (v / unit).toFixed(v % unit === 0 ? 0 : 1) + units[i][1];
+    }
     return String(v);
   }
 
