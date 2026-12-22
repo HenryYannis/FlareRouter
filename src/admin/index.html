@@ -85,12 +85,12 @@
           <svg class="theme-icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg class="theme-icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
         </button>
-        <button class="btn sm danger" id="logout" data-i18n="header.logout">退出账号</button>
+        <button class="btn sm" id="logout" data-i18n="header.logout">退出账号</button>
       </div>
     </header>
     <nav id="tabs">
       <button data-tab="overview" class="on" data-i18n="tabs.overview">概览</button>
-      <button data-tab="providers" data-i18n="tabs.providers">上游</button>
+      <button data-tab="providers" data-i18n="tabs.providers">服务商</button>
       <button data-tab="groups" data-i18n="tabs.groups">分组</button>
       <button data-tab="keys" data-i18n="tabs.keys">密钥</button>
       <button data-tab="chat" data-i18n="tabs.chat">测试</button>
@@ -147,10 +147,10 @@
       <div class="card">
         <div class="card-head-row" style="margin-bottom:10px">
           <div class="card-head-left">
-            <h2 style="margin:0" data-i18n="providers.title">上游</h2>
+            <h2 style="margin:0" data-i18n="providers.title">服务商</h2>
             <span class="muted small" data-i18n="providers.desc">顺序即 auto 默认容灾顺序（未自定义容灾链时）</span>
           </div>
-          <button class="btn primary" id="add-prov" data-i18n="providers.add">添加服务商</button>
+          <button class="btn primary" id="add-prov" data-i18n="providers.add">新建服务商</button>
         </div>
         <div class="scroll-x"><table id="prov-table"></table></div>
       </div>
@@ -176,7 +176,7 @@
         <h2 data-i18n="keys.title">调用密钥</h2>
         <div class="row">
           <input type="text" id="key-name" data-i18n-placeholder="keys.namePlaceholder" placeholder="名称，例如：笔记本 / Cherry Studio" class="grow">
-          <button class="btn primary" id="key-create" data-i18n="keys.generate">生成新密钥</button>
+          <button class="btn primary" id="key-create" data-i18n="keys.generate">新建密钥</button>
         </div>
         <div class="scroll-x" style="margin-top:12px"><table id="key-table"></table></div>
       </div>
@@ -223,7 +223,7 @@
           <div class="chat-compose-row">
             <textarea id="c-input" rows="3" data-i18n-placeholder="chat.placeholder" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
             <div class="chat-compose-actions">
-              <button class="btn danger chat-side-btn" type="button" id="c-clear" data-i18n="chat.clear">清空</button>
+              <button class="btn chat-side-btn" type="button" id="c-clear" data-i18n="chat.clear">清空</button>
               <button class="btn chat-side-btn chat-attach-btn" type="button" id="c-attach" data-i18n-aria-label="chat.attach" aria-label="上传文件">+</button>
               <input type="file" id="c-file" class="hidden" multiple>
               <button class="btn primary chat-side-btn hidden" type="button" id="c-stop" data-i18n="chat.stop">停止</button>
@@ -252,7 +252,7 @@
           <select id="chain-add" class="chain-add-select"></select>
           <div class="chain-actions">
             <button class="btn" id="chain-add-btn" type="button" data-i18n="fallback.addToChain">加入容灾链</button>
-            <button class="btn" id="chain-batch-btn" type="button" data-i18n="fallback.batchAdd">批量选择...</button>
+            <button class="btn" id="chain-batch-btn" type="button" data-i18n="fallback.batchAdd">批量选择…</button>
           </div>
         </div>
       </div>
@@ -315,7 +315,7 @@
 <!-- 服务商编辑 -->
 <dialog id="dlg-prov">
   <form method="dialog" id="prov-form">
-    <div class="dh" id="prov-title" data-i18n="providers.title">上游</div>
+    <div class="dh" id="prov-title" data-i18n="providers.dialogAdd">新建服务商</div>
     <div class="db">
       <!-- 基础连接与鉴权 -->
       <div class="form-section">
@@ -339,7 +339,7 @@
         <label class="f" for="p-key" style="margin-top:8px" data-i18n="providers.thKey">API Key</label>
         <div class="row" style="gap:8px;align-items:center">
           <input type="password" id="p-key" class="grow" placeholder="留空则清除已保存的 Key" spellcheck="false" autocomplete="new-password" data-i18n-placeholder="providers.keyPlaceholderEdit">
-          <button type="button" class="btn sm" id="p-key-toggle" title="显示 / 隐藏明文" data-i18n-title="keys.showHide">👁</button>
+          <button type="button" class="btn sm" id="p-key-toggle" title="显示 / 隐藏明文" data-i18n-title="keys.showHide" aria-label="显示明文">显示</button>
           <button type="button" class="btn sm" id="p-key-copy" data-i18n="keys.copy">复制</button>
         </div>
         <label class="f" for="p-console" style="margin-top:8px" data-i18n="providers.labelConsole">控制台地址</label>
@@ -402,7 +402,7 @@
 <dialog id="dlg-chain-picker">
   <div class="dh" style="display:flex;justify-content:space-between;align-items:center">
     <span data-i18n="fallback.pickerTitle">批量选择模型加入容灾链</span>
-    <button type="button" class="btn sm" onclick="this.closest('dialog').close()">✕</button>
+    <button type="button" class="btn sm" onclick="this.closest('dialog').close()" title="关闭" aria-label="关闭" data-i18n-title="common.close" data-i18n-aria-label="common.close">✕</button>
   </div>
   <div class="db" style="padding:12px 16px;max-height:65vh;display:flex;flex-direction:column;gap:10px">
     <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -430,8 +430,8 @@
 <dialog id="dlg-group">
   <form method="dialog" id="group-form">
     <div class="dh" style="display:flex;justify-content:space-between;align-items:center">
-      <span id="dlg-group-title" data-i18n="groups.editTitle">新建分组</span>
-      <button type="button" class="btn sm" onclick="this.closest('dialog').close()">✕</button>
+      <span id="dlg-group-title" data-i18n="groups.add">新建分组</span>
+      <button type="button" class="btn sm" onclick="this.closest('dialog').close()" title="关闭" aria-label="关闭" data-i18n-title="common.close" data-i18n-aria-label="common.close">✕</button>
     </div>
     <div class="db">
       <!-- 基础设置 -->
@@ -469,14 +469,14 @@
       <div class="form-section" style="margin-bottom:0">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
           <div class="form-section-title" style="margin-bottom:0" data-i18n="groups.sectionModels">组内模型（按尝试优先级排序）</div>
-          <button type="button" class="btn sm primary" id="g-btn-add-model" data-i18n="groups.addModel">+ 添加模型</button>
+          <button type="button" class="btn sm" id="g-btn-add-model" data-i18n="groups.addModel">添加模型</button>
         </div>
 
         <!-- 搜索添加浮层 (Magpie 风格) -->
         <div id="g-picker-box" class="hidden" style="margin-bottom:10px;padding:8px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--code)">
           <div class="row" style="gap:6px;align-items:center;margin-bottom:6px">
-            <input type="text" id="g-picker-q" placeholder="搜索模型或服务商 (如: glm, claude, deepseek)..." class="grow" style="font-size:12px;padding:4px 8px">
-            <button type="button" class="btn sm" id="g-picker-close">关闭</button>
+            <input type="text" id="g-picker-q" placeholder="搜索模型或服务商 (如: glm, claude, deepseek)…" class="grow" style="font-size:12px;padding:4px 8px">
+            <button type="button" class="btn sm icon-btn" id="g-picker-close" title="关闭" aria-label="关闭" data-i18n-title="common.close" data-i18n-aria-label="common.close">✕</button>
           </div>
           <div id="g-picker-list" style="max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
         </div>
@@ -502,7 +502,7 @@
   <form method="dialog" id="key-config-form">
     <div class="dh" style="display:flex;justify-content:space-between;align-items:center">
       <span data-i18n="keys.configTitle">编辑密钥</span>
-      <button type="button" class="btn sm" onclick="this.closest('dialog').close()">✕</button>
+      <button type="button" class="btn sm" onclick="this.closest('dialog').close()" title="关闭" aria-label="关闭" data-i18n-title="common.close" data-i18n-aria-label="common.close">✕</button>
     </div>
     <div class="db" style="max-height:75vh;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:14px 16px">
       <!-- 基本信息 -->
@@ -568,10 +568,10 @@
             </div>
           </div>
 
-          <!-- 生效规则列表 -->
+          <!-- 模型规则 -->
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-              <span class="muted small" data-i18n="keys.modelPatternsLabel">生效规则列表（每行或逗号分隔，支持 * 通配符）：</span>
+              <span class="muted small" data-i18n="keys.modelPatternsLabel">模型规则（逗号或换行分隔，支持 * 通配符）：</span>
               <button type="button" class="btn sm" id="kc-clear-patterns" data-i18n="keys.clear">清空</button>
             </div>
             <textarea id="kc-patterns" rows="2" style="width:100%;font-family:monospace;font-size:12px" data-i18n-placeholder="keys.modelPatternsPlaceholder" placeholder="例如：&#10;group/glm&#10;zhipu/*"></textarea>

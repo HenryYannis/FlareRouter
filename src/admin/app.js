@@ -479,8 +479,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
       '<span class="drag-handle" title="' + title + '" aria-label="' + title + '">' +
         '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
       '</span>' +
-      '<button type="button" class="btn sm icon-btn" ' + upAttr + '="' + idx + '"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
-      '<button type="button" class="btn sm icon-btn" ' + downAttr + '="' + idx + '"' + (idx >= total - 1 ? ' disabled' : '') + '>↓</button>' +
+      '<button type="button" class="btn sm icon-btn" ' + upAttr + '="' + idx + '" title="' + esc(t('groups.moveUp')) + '" aria-label="' + esc(t('groups.moveUp')) + '"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
+      '<button type="button" class="btn sm icon-btn" ' + downAttr + '="' + idx + '" title="' + esc(t('groups.moveDown')) + '" aria-label="' + esc(t('groups.moveDown')) + '"' + (idx >= total - 1 ? ' disabled' : '') + '>↓</button>' +
     '</div>';
   }
 
@@ -734,7 +734,9 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     stopModelTest();
     if (state.fetchAbort) { try { state.fetchAbort.abort(); } catch (e) {} state.fetchAbort = null; }
     state.editing = p ? p.id : null; state.fetched = []; state.fetchedLimits = {};
-    $('#prov-title').textContent = p ? t('providers.dialogEdit') : t('providers.dialogAdd');
+    var provTitleKey = p ? 'providers.dialogEdit' : 'providers.dialogAdd';
+    $('#prov-title').setAttribute('data-i18n', provTitleKey);
+    $('#prov-title').textContent = t(provTitleKey);
     $('#p-name').value = p ? p.name : '';
     $('#p-id').value = p ? p.id : '';
     $('#p-protocol').value = p && (p.protocol === 'anthropic' || p.protocol === 'responses') ? p.protocol : 'openai';
@@ -743,7 +745,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     $('#p-console').value = p ? (p.consoleUrl || '') : '';
     $('#p-key').value = p && p.apiKey ? p.apiKey : '';
     $('#p-key').type = 'password';
-    $('#p-key-toggle').textContent = '👁';
+    $('#p-key-toggle').textContent = t('keys.show');
+    $('#p-key-toggle').setAttribute('aria-label', t('keys.show'));
     $('#p-key').placeholder = p && p.hasKey ? t('providers.keyPlaceholderEdit') : t('providers.keyPlaceholderNew');
     $('#p-models').value = p ? p.models.join('\n') : '';
     $('#p-timeout').value = p ? p.timeoutMs : 60000;
@@ -760,7 +763,6 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     $('#p-test-status').classList.add('hidden');
     $('#p-test-info').textContent = '';
     $('#p-fetch-test').textContent = t('providers.testModels');
-    $('#p-fetch-test').classList.remove('danger');
     $('#p-fetch-test').disabled = false;
     $('#p-fetch-box').classList.add('hidden');
     $('#dlg-prov').showModal();
@@ -778,8 +780,8 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     var inp = $('#p-key');
     var show = inp.type === 'password';
     inp.type = show ? 'text' : 'password';
-    this.textContent = show ? '🙈' : '👁';
-    this.title = t('keys.showHide');
+    this.textContent = show ? t('keys.hide') : t('keys.show');
+    this.setAttribute('aria-label', show ? t('keys.hide') : t('keys.show'));
   });
   $('#p-key-copy').addEventListener('click', function () {
     copyToClipboard($('#p-key').value);
@@ -912,7 +914,6 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     var testBtn = $('#p-fetch-test');
     if (testBtn) {
       testBtn.textContent = t('providers.testModels');
-      testBtn.classList.remove('danger');
     }
     if ($('#p-fetch-box') && !$('#p-fetch-box').classList.contains('hidden')) renderFetched();
   }
@@ -945,7 +946,6 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     state.testingActive = true;
     var testBtn = $('#p-fetch-test');
     testBtn.textContent = t('providers.testStop');
-    testBtn.classList.add('danger');
     var statusBox = $('#p-test-status');
     var infoSpan = $('#p-test-info');
     statusBox.classList.remove('hidden');
@@ -1012,7 +1012,6 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
     state.testingActive = false;
     if (state.testAbort === controller) state.testAbort = null;
     testBtn.textContent = t('providers.testModels');
-    testBtn.classList.remove('danger');
     renderFetched();
     infoSpan.textContent = t('providers.testDone', { total: done, ok: okCount, fail: failCount });
     if (!wasAborted) {
@@ -1145,9 +1144,9 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
           '<span class="target-model">' + esc(tgt) + '</span>' +
         '</div>' +
         '<div class="target-actions">' +
-          (i > 0 ? '<button type="button" class="btn sm" data-tgt-up="' + i + '" title="' + t('groups.moveUp') + '">↑</button>' : '') +
-          (i < state.groupTargets.length - 1 ? '<button type="button" class="btn sm" data-tgt-down="' + i + '" title="' + t('groups.moveDown') + '">↓</button>' : '') +
-          '<button type="button" class="btn sm danger" data-tgt-del="' + i + '" title="' + t('groups.remove') + '">✕</button>' +
+          '<button type="button" class="btn sm" data-tgt-up="' + i + '" title="' + t('groups.moveUp') + '" aria-label="' + t('groups.moveUp') + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+          '<button type="button" class="btn sm" data-tgt-down="' + i + '" title="' + t('groups.moveDown') + '" aria-label="' + t('groups.moveDown') + '"' + (i >= state.groupTargets.length - 1 ? ' disabled' : '') + '>↓</button>' +
+          '<button type="button" class="btn sm" data-tgt-del="' + i + '" title="' + t('groups.remove') + '" aria-label="' + t('groups.remove') + '">✕</button>' +
         '</div>' +
         '</div>';
     }).join('');
@@ -1180,7 +1179,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
         '<div>' +
           (isAdded
             ? '<span class="muted small">' + t('groups.alreadyIn') + '</span>'
-            : '<button type="button" class="btn sm primary" style="pointer-events:none">' + t('groups.addBtn') + '</button>') +
+            : '<button type="button" class="btn sm">' + t('groups.addBtn') + '</button>') +
         '</div>' +
         '</div>';
     }).join('');
@@ -1189,7 +1188,9 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
   function openGroupDialog(g) {
     state.editingGroup = g ? g.id : null;
     state.groupTargets = g && Array.isArray(g.targets) ? g.targets.slice() : [];
-    $('#dlg-group-title').textContent = g ? t('groups.editTitle') : t('groups.add');
+    var titleKey = g ? 'groups.editTitle' : 'groups.add';
+    $('#dlg-group-title').setAttribute('data-i18n', titleKey);
+    $('#dlg-group-title').textContent = t(titleKey);
     $('#g-id').value = g ? g.id : '';
     $('#g-id').disabled = !!g;
     $('#g-name').value = g ? (g.name || '') : '';
@@ -1387,7 +1388,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
         orderControlsHtml(i, chainDraft.length, 'data-cu', 'data-cd', t('providers.dragOrder')) +
         '<span class="mono grow">' + esc(m) + '</span>' +
         (ok ? '' : '<span class="tag warn">' + t('fallback.chainInvalid') + '</span>') +
-        '<button type="button" class="btn sm danger" data-cx="' + i + '">' + t('fallback.remove') + '</button></li>';
+        '<button type="button" class="btn sm" data-cx="' + i + '">' + t('fallback.remove') + '</button></li>';
     }).join('') : '<li class="muted small">' + t('fallback.chainEmpty', { models: esc(state.cfg.providers.filter(function (p) { return p.enabled && p.models.length; }).map(function (p) { return p.id + '/' + p.models[0]; }).join(' → ') || t('fallback.chainNone')) }) + '</li>';
   }
   async function persistChainImmediate(nextChain, prevChain) {
@@ -1841,7 +1842,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
         var displayKey = isUnmasked ? rawKey : '*'.repeat(rawKey.length);
         var keyHtml = '<span class="key-cell">' +
           '<span class="mono small key-val click" data-ktoggle="' + esc(k.id) + '" title="' + t('keys.showHide') + '">' + esc(displayKey) + '</span>' +
-          ' <button class="btn sm" data-ktoggle="' + esc(k.id) + '" title="' + t('keys.showHide') + '">' + (isUnmasked ? '🙈' : '👁') + '</button>' +
+          ' <button type="button" class="btn sm" data-ktoggle="' + esc(k.id) + '" title="' + t('keys.showHide') + '" aria-label="' + esc(isUnmasked ? t('keys.hide') : t('keys.show')) + '">' + (isUnmasked ? t('keys.hide') : t('keys.show')) + '</button>' +
           '</span>';
         var used = Number(k.quota_used) || 0;
         var limit = Number(k.quota_limit) || 0;

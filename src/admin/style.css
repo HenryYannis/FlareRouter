@@ -1145,18 +1145,6 @@ dialog.custom-dialog-overlay.active,
 .key-cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .key-val { user-select: all; font-variant-numeric: tabular-nums; }
 .key-val.click { cursor: pointer; }
-/* 密钥眼睛切换按钮：固定 26px 正方形，消除 👁 与 🙈 字宽差异抖动 */
-button[data-ktoggle], #p-key-toggle {
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
 footer {
   color: var(--muted);
   font-size: var(--fs-footer);
