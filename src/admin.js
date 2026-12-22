@@ -244,7 +244,7 @@ export async function handleAdminApi(request, env, ctx, path) {
     // 模型列表留空时不再同步拉上游（避免保存卡顿）；用户可点「从服务商拉取」
     const modelsNotice = p.models.length ? '' : '模型列表为空，可点「从服务商拉取」写入';
     if (idx >= 0) cfg.providers[idx] = p;
-    else cfg.providers.push(p);
+    else cfg.providers.unshift(p);
     if (old && old.id !== id) {
       cfg.settings.fallbackChain = cfg.settings.fallbackChain.map((s) => (s.startsWith(`${old.id}/`) ? `${id}/${s.slice(old.id.length + 1)}` : s));
       cfg.groups = (cfg.groups || []).map((g) => ({
@@ -310,7 +310,7 @@ export async function handleAdminApi(request, env, ctx, path) {
     if (!g.targets.length) return err('请至少选择一个上游模型加入分组');
     if (!Array.isArray(cfg.groups)) cfg.groups = [];
     if (idx >= 0) cfg.groups[idx] = g;
-    else cfg.groups.push(g);
+    else cfg.groups.unshift(g);
     if (old && old.id !== id) {
       cfg.settings.fallbackChain = (cfg.settings.fallbackChain || []).map((s) => (s === `group/${old.id}` ? `group/${id}` : (s === old.id ? id : s)));
     }

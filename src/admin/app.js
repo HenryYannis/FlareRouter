@@ -2031,7 +2031,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
       if (idx !== -1) {
         currentList.splice(idx, 1);
       } else {
-        currentList.push(pat);
+        currentList.unshift(pat);
       }
       $('#kc-patterns').value = currentList.join('\n');
       renderQuickGroupsAndProviders();
@@ -2051,7 +2051,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
       if (idx !== -1) {
         currentList.splice(idx, 1);
       } else {
-        currentList.push(pat);
+        currentList.unshift(pat);
       }
       $('#kc-patterns').value = currentList.join('\n');
       renderQuickGroupsAndProviders();

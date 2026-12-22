@@ -329,8 +329,10 @@ try {
   r = await admin('/admin/api/config');
   t = await r.text();
   let cfg = JSON.parse(t);
-  ok(cfg.providers.length === 5 && cfg.providers[0].apiKey === 'sk-good-secret-1234567890' && cfg.providers[0].apiKeyPreview === 'sk-g****7890' && cfg.providers[0].hasKey === true, '配置接口返回明文 Key（管理端查看/复制，与调用密钥一致）', t.slice(0, 300));
-  ok(JSON.stringify(cfg.providers[0].models) === '["m1","m2","vendor/m3"]', '模型列表按逗号/换行解析');
+  const goodP = cfg.providers.find((p) => p.id === 'good');
+  ok(cfg.providers.length === 5 && goodP.apiKey === 'sk-good-secret-1234567890' && goodP.apiKeyPreview === 'sk-g****7890' && goodP.hasKey === true, '配置接口返回明文 Key（管理端查看/复制，与调用密钥一致）', t.slice(0, 300));
+  ok(JSON.stringify(goodP.models) === '["m1","m2","vendor/m3"]', '模型列表按逗号/换行解析');
+  ok(cfg.providers[0].id === 'broken', '新建服务商默认排在最上方', JSON.stringify(cfg.providers.map((p) => p.id)));
   // 编辑时 Key 留空 -> 保留原 Key
   r = await admin('/admin/api/providers', { originalId: 'good', provider: { ...providers[0], apiKey: '', note: '备注' } });
   r = await admin('/admin/api/fetch-nothing');
