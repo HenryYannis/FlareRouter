@@ -1388,7 +1388,7 @@ var state = { cfg: null, keys: [], logOffset: 0, logLimit: 25, logTotal: 0, edit
         orderControlsHtml(i, chainDraft.length, 'data-cu', 'data-cd', t('providers.dragOrder')) +
         '<span class="mono grow">' + esc(m) + '</span>' +
         (ok ? '' : '<span class="tag warn">' + t('fallback.chainInvalid') + '</span>') +
-        '<button type="button" class="btn sm" data-cx="' + i + '">' + t('fallback.remove') + '</button></li>';
+        '<button type="button" class="btn sm danger" data-cx="' + i + '">' + t('fallback.remove') + '</button></li>';
     }).join('') : '<li class="muted small">' + t('fallback.chainEmpty', { models: esc(state.cfg.providers.filter(function (p) { return p.enabled && p.models.length; }).map(function (p) { return p.id + '/' + p.models[0]; }).join(' → ') || t('fallback.chainNone')) }) + '</li>';
   }
   async function persistChainImmediate(nextChain, prevChain) {
